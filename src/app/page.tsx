@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Trophy, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 
 function GoogleLogo() {
@@ -160,13 +161,23 @@ export default function LandingPage() {
     <main className="min-h-screen bg-black text-white flex flex-col justify-center px-4 py-8">
       <div className="w-full max-w-md mx-auto space-y-6">
         {/* Hero */}
-        <header className="space-y-3 text-center">
-          <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#1A1A1C] border border-white/[0.10] text-[#5CD669]">
-            <Trophy className="w-6 h-6" />
+        <header className="flex flex-col items-center text-center space-y-2.5">
+          <Image
+            src="/logo.png"
+            alt="Goodminton"
+            width={88}
+            height={88}
+            priority
+            className="w-[88px] h-[88px] object-contain"
+          />
+          <div className="space-y-1">
+            <h1 className="font-brand text-[32px] font-bold tracking-tight text-[#5CD669] leading-none">
+              goodminton
+            </h1>
+            <p className="text-[11px] font-medium tracking-[0.26em] uppercase text-white/90">
+              LIVESCORE &amp; STATS
+            </p>
           </div>
-          <h1 className="text-[26px] font-extrabold tracking-wide uppercase">
-            GOODMINTON
-          </h1>
         </header>
 
         {!configured && (

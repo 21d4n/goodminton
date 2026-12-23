@@ -6,7 +6,6 @@ import {
   BookOpen,
   Calendar,
   LogOut,
-  Sparkles,
   Trophy,
 } from "lucide-react";
 import { BWF_RULES_URL } from "@/lib/constants";
@@ -15,14 +14,12 @@ export function AppMenu({
   open,
   isHost,
   userName,
-  leagueId,
   onClose,
   onLogout,
 }: {
   open: boolean;
   isHost: boolean;
   userName: string;
-  leagueId?: string;
   onClose: () => void;
   onLogout: () => void;
 }) {
@@ -94,24 +91,6 @@ export function AppMenu({
                   Liga
                 </span>
               </button>
-
-              {leagueId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    router.push(`/league/${leagueId}/prompts`);
-                  }}
-                  className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#5CD669] to-[#3B82F6] flex items-center justify-center text-black">
-                    <Sparkles className="w-4 h-4" />
-                  </span>
-                  <span className="text-[12px] font-medium text-zinc-200">
-                    AI Prompt
-                  </span>
-                </button>
-              )}
 
               <a
                 href={BWF_RULES_URL}

@@ -1,6 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import { Outfit } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["700"],
+  variable: "--font-outfit",
+});
 
 export const metadata: Metadata = {
   title: "Goodminton | Pengelolaan Liga Badminton",
@@ -21,7 +28,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className="dark">
+    <html lang="id" className={`dark ${outfit.variable}`}>
       <body className="font-sans bg-black text-white antialiased min-h-screen selection:bg-[#5CD669]/30 selection:text-white">
         <AuthProvider>{children}</AuthProvider>
       </body>

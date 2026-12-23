@@ -257,7 +257,6 @@ export default function LeagueDetailPage() {
         open={menuOpen}
         isHost={isHost}
         userName={user?.displayName || user?.email || ""}
-        leagueId={league.id}
         onClose={() => setMenuOpen(false)}
         onLogout={async () => {
           if (isHost) {
