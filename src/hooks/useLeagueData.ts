@@ -8,7 +8,7 @@ import {
   orderBy,
   query,
 } from "firebase/firestore";
-import { getFirebaseDb } from "@/lib/firebase/client";
+import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase/client";
 import { toIsoString, toNullableIsoString } from "@/lib/firebase/serialize";
 import { useAuth } from "@/components/AuthProvider";
 import type { League, Match, Participant, Standing } from "@/types/firestore";
@@ -93,6 +93,7 @@ export function useLeagueData(leagueId: string) {
         setLoading(false);
       },
       () => {
+        if (!getFirebaseAuth().currentUser) return;
         setError("Tidak memiliki akses ke liga ini.");
         setLoading(false);
       }
@@ -116,6 +117,7 @@ export function useLeagueData(leagueId: string) {
         );
       },
       () => {
+        if (!getFirebaseAuth().currentUser) return;
         setError("Gagal memuat daftar peserta.");
       }
     );
@@ -157,6 +159,7 @@ export function useLeagueData(leagueId: string) {
         );
       },
       () => {
+        if (!getFirebaseAuth().currentUser) return;
         setError("Gagal memuat jadwal pertandingan.");
       }
     );
