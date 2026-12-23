@@ -1,0 +1,29 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Goodminton — Pengelolaan Liga Badminton",
+  description:
+    "Kelola liga badminton sirkel, skor real-time, jadwal otomatis, dan klasemen instan.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#000000",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="id" className="dark">
+      <body className="font-sans bg-black text-white antialiased min-h-screen selection:bg-[#5CD669]/30 selection:text-white">
+        {children}
+      </body>
+    </html>
+  );
+}
