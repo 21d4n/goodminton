@@ -9,6 +9,7 @@ import { apiFetch } from "@/lib/api-client";
 import {
   evaluateGameWinner,
   evaluateMatchOutcome,
+  getBestOf,
   isDeuce,
   isGamePoint,
 } from "@/lib/engine/scoring";
@@ -115,10 +116,10 @@ export default function LiveScoreboardPage() {
         method: "POST",
         body: JSON.stringify({ action: "next_game" }),
       });
-      showToast("Lanjut ke game berikutnya.");
+      showToast("Lanjut ke round berikutnya.");
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Gagal lanjut game.",
+        err instanceof Error ? err.message : "Gagal lanjut ke round berikutnya.",
         "error"
       );
     } finally {
@@ -142,14 +143,15 @@ export default function LiveScoreboardPage() {
     }
   }
 
-  async function handleSubmitMatch() {
+  async function handleSubmitMatch(earlyFinish: boolean) {
     setBusy(true);
     try {
       await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/submit`, {
         method: "POST",
+        body: JSON.stringify({ earlyFinish }),
       });
       setConfirmOpen(false);
-      showToast("Hasil pertandingan tersimpan!");
+      showToast("Hasil pertandingan tersimpan.");
       router.replace(`/league/${leagueId}`);
     } catch (err) {
       showToast(
@@ -195,6 +197,7 @@ export default function LiveScoreboardPage() {
   }
 
   const settings = league.matchSettings;
+  const bestOf = getBestOf(settings);
   const isTimeLimit =
     league.tournamentFormat === "round_robin" &&
     settings.roundRobinMode === "time_limit";
@@ -241,16 +244,30 @@ export default function LiveScoreboardPage() {
     settings,
     league.tournamentFormat
   );
+  const earlyOutcome = evaluateMatchOutcome(
+    previewGames,
+    settings,
+    league.tournamentFormat,
+    { allowEarlyFinish: true }
+  );
+
+  const isEarlyFinish = previewOutcome === null;
+  const effectiveOutcome = isEarlyFinish ? earlyOutcome : previewOutcome;
 
   const needsNextGame =
     !isClosed &&
     !isTimeLimit &&
-    settings.gameFormat === "best_of_3" &&
+    bestOf > 1 &&
     gameWinner !== null &&
     previewOutcome === null &&
-    match.currentGame < 3;
+    match.currentGame < bestOf;
 
-  const canSubmit = !isClosed && previewOutcome !== null;
+  const knockoutTied =
+    isEarlyFinish &&
+    league.tournamentFormat === "knockout" &&
+    earlyOutcome === null;
+  const canSubmit = !isClosed && effectiveOutcome !== null;
+  const canIncrementScore = !isClosed && (isTimeLimit || gameWinner === null);
 
   return (
     <main className="min-h-screen bg-black text-white pb-24">
@@ -271,8 +288,8 @@ export default function LiveScoreboardPage() {
               <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
             )}
             <span>
-              {settings.gameFormat === "best_of_3"
-                ? `Game ${match.currentGame} / 3`
+              {bestOf > 1
+                ? `Round ${match.currentGame} / ${bestOf}`
                 : isTimeLimit
                   ? "Time Limit"
                   : `Target ${settings.targetScore}`}
@@ -333,38 +350,6 @@ export default function LiveScoreboardPage() {
           </div>
         )}
 
-        {/* Deuce / Game Point / Time Up Banner */}
-        {(deuceActive || gamePointSide || isClosed || isTimeUp) && (
-          <div className="flex justify-center">
-            {isClosed ? (
-              <span className="rounded-full bg-zinc-800 text-zinc-300 px-3.5 py-1 text-xs font-semibold">
-                {match.status === "cancelled"
-                  ? "Pertandingan Dibatalkan"
-                  : isTbd
-                    ? "Menunggu Peserta"
-                    : league.status === "completed" && match.status !== "completed"
-                      ? "Liga Telah Berakhir"
-                      : "Pertandingan Selesai"}
-              </span>
-            ) : isTimeUp ? (
-              <span className="rounded-full bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/30 px-3.5 py-1 text-xs font-semibold">
-                WAKTU HABIS • Kirim Hasil
-              </span>
-            ) : deuceActive ? (
-              <span className="rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30 px-3.5 py-1 text-xs font-semibold">
-                DEUCE • Maks {settings.maxDeuceScore}
-              </span>
-            ) : gamePointSide ? (
-              <span className="rounded-full bg-[#5CD669]/15 text-[#5CD669] border border-[#5CD669]/30 px-3.5 py-1 text-xs font-semibold">
-                GAME POINT •{" "}
-                {gamePointSide === "sideA"
-                  ? match.sideA.displayName
-                  : match.sideB.displayName}
-              </span>
-            ) : null}
-          </div>
-        )}
-
         {/* 2-Column Score Cards */}
         <section className="grid grid-cols-2 gap-3">
           {(["sideA", "sideB"] as const).map((side) => {
@@ -387,11 +372,11 @@ export default function LiveScoreboardPage() {
                       {match.games
                         .map(
                           (g) =>
-                            `G${g.gameNumber}: ${
+                            `R${g.gameNumber}: ${
                               side === "sideA" ? g.sideA : g.sideB
                             }`
                         )
-                        .join(" • ")}
+                        .join(" · ")}
                     </p>
                   )}
                 </div>
@@ -409,8 +394,9 @@ export default function LiveScoreboardPage() {
                     <button
                       type="button"
                       aria-label={`Tambah skor ${sideInfo.displayName}`}
+                      disabled={!canIncrementScore || score >= 99}
                       onClick={() => handleScore(side, 1)}
-                      className="w-full h-16 rounded-2xl bg-[#5CD669] text-black text-2xl font-extrabold active:scale-95 transition flex items-center justify-center cursor-pointer select-none touch-manipulation"
+                      className="w-full h-16 rounded-2xl bg-[#5CD669] text-black text-2xl font-extrabold active:scale-95 transition flex items-center justify-center cursor-pointer select-none touch-manipulation disabled:opacity-35"
                     >
                       +1
                     </button>
@@ -421,7 +407,7 @@ export default function LiveScoreboardPage() {
                       onClick={() => handleScore(side, -1)}
                       className="w-full h-10 rounded-full bg-[#242426] border border-white/[0.08] text-zinc-300 text-sm font-semibold active:scale-95 transition disabled:opacity-35 cursor-pointer select-none touch-manipulation"
                     >
-                      -1 Koreksi
+                      -1
                     </button>
                   </div>
                 )}
@@ -429,6 +415,40 @@ export default function LiveScoreboardPage() {
             );
           })}
         </section>
+
+        {/* Status Indicator BELOW score cards so score digits never shift */}
+        <div className="min-h-[30px] flex justify-center items-center">
+          {isClosed ? (
+            <span className="rounded-full bg-zinc-800 text-zinc-300 px-3.5 py-1 text-xs font-semibold">
+              {match.status === "cancelled"
+                ? "Pertandingan Dibatalkan"
+                : isTbd
+                  ? "Menunggu Peserta"
+                  : league.status === "completed" && match.status !== "completed"
+                    ? "Liga Telah Berakhir"
+                    : "Pertandingan Selesai"}
+            </span>
+          ) : isTimeUp ? (
+            <span className="rounded-full bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/30 px-3.5 py-1 text-xs font-semibold">
+              Waktu Habis, silakan kirim hasil
+            </span>
+          ) : deuceActive ? (
+            <span className="rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30 px-3.5 py-1 text-xs font-semibold">
+              DEUCE (Maks {settings.maxDeuceScore})
+            </span>
+          ) : gamePointSide ? (
+            <span className="rounded-full bg-[#5CD669]/15 text-[#5CD669] border border-[#5CD669]/30 px-3.5 py-1 text-xs font-semibold">
+              GAME POINT:{" "}
+              {gamePointSide === "sideA"
+                ? match.sideA.displayName
+                : match.sideB.displayName}
+            </span>
+          ) : knockoutTied ? (
+            <span className="text-xs text-zinc-400">
+              Knockout butuh satu pemenang sebelum diakhiri.
+            </span>
+          ) : null}
+        </div>
       </div>
 
       {/* Bottom Action Bar */}
@@ -441,7 +461,9 @@ export default function LiveScoreboardPage() {
               onClick={handleNextGame}
               className="w-full h-12 rounded-full bg-white text-black font-bold text-[15px] hover:bg-zinc-200 active:scale-[0.98] transition shadow-2xl cursor-pointer disabled:opacity-50"
             >
-              {busy ? "Memproses..." : `Lanjut ke Game ${match.currentGame + 1}`}
+              {busy
+                ? "Memproses..."
+                : `Lanjut ke Round ${match.currentGame + 1}`}
             </button>
           ) : (
             <button
@@ -450,7 +472,7 @@ export default function LiveScoreboardPage() {
               onClick={() => setConfirmOpen(true)}
               className="w-full h-12 rounded-full bg-white text-black font-bold text-[15px] hover:bg-zinc-200 active:scale-[0.98] transition shadow-2xl cursor-pointer disabled:opacity-40"
             >
-              Selesai & Kirim Hasil
+              {isEarlyFinish ? "Selesaikan Lebih Awal" : "Selesai & Kirim Hasil"}
             </button>
           )}
         </div>
@@ -459,11 +481,19 @@ export default function LiveScoreboardPage() {
       {/* Confirm Submit Sheet */}
       <ConfirmSheet
         open={confirmOpen}
-        title="Konfirmasi Kirim Hasil?"
-        description="Hasil yang sudah dikirim tidak dapat diubah lagi oleh Guest dan akan langsung memperbarui klasemen."
+        title={
+          isEarlyFinish
+            ? "Selesaikan Pertandingan Lebih Awal?"
+            : "Konfirmasi Kirim Hasil?"
+        }
+        description={
+          isEarlyFinish
+            ? "Target skor belum tercapai. Pemenang ditentukan dari skor saat ini dan langsung memperbarui klasemen."
+            : "Hasil yang sudah dikirim tidak dapat diubah oleh Guest dan akan langsung memperbarui klasemen."
+        }
         confirmLabel="Konfirmasi & Kirim"
         busy={busy}
-        onConfirm={handleSubmitMatch}
+        onConfirm={() => handleSubmitMatch(isEarlyFinish)}
         onCancel={() => setConfirmOpen(false)}
       >
         <div className="rounded-2xl bg-[#1A1A1C] p-4 space-y-2 text-sm">
@@ -472,7 +502,7 @@ export default function LiveScoreboardPage() {
           </div>
           {previewGames.map((g) => (
             <div key={g.gameNumber} className="flex justify-between">
-              <span className="text-zinc-400">Game {g.gameNumber}</span>
+              <span className="text-zinc-400">Round {g.gameNumber}</span>
               <span className="font-bold tabular-nums text-white">
                 {g.sideA} - {g.sideB}
               </span>
@@ -481,11 +511,11 @@ export default function LiveScoreboardPage() {
           <div className="pt-1 border-t border-white/[0.06] flex justify-between text-xs">
             <span className="text-zinc-400">Hasil</span>
             <span className="font-bold text-[#5CD669]">
-              {previewOutcome === "draw"
+              {effectiveOutcome === "draw"
                 ? "Seri (Draw)"
-                : previewOutcome === "sideA"
+                : effectiveOutcome === "sideA"
                   ? `Menang: ${match.sideA.displayName}`
-                  : previewOutcome === "sideB"
+                  : effectiveOutcome === "sideB"
                     ? `Menang: ${match.sideB.displayName}`
                     : "-"}
             </span>
