@@ -1,0 +1,153 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Goodminton)
+// ===============================================================
+//
+// All mutations (create, update, delete) are performed exclusively
+// by Next.js API Routes using the Firebase Admin SDK (which bypasses
+// Security Rules). Client SDKs have strictly read-only access to
+// authorized league documents and subcollections for realtime sync.
+//
+// Collection: leagues/{leagueId}
+//   - hostId: string (Firebase Auth UID of Google-authenticated Host)
+//   - name: string
+//   - location: string
+//   - competitionType: "singles" | "doubles"
+//   - doublesFormat: "fixed" | "rotating" | null
+//   - tournamentFormat: "round_robin" | "knockout"
+//   - status: "upcoming" | "active" | "completed"
+//   - startDate: timestamp
+//   - endDate: timestamp
+//   - matchSettings: map { gameFormat, targetScore, deuceEnabled, maxDeuceScore, roundRobinMode, timeLimitSeconds }
+//   - invite: map { code, hasPassword, isActive }
+//   - createdAt: timestamp
+//   - updatedAt: timestamp
+//
+// Subcollection: leagues/{leagueId}/private/{docId} (Backend-Only)
+//   - e.g. private/security: { passwordHash: string | null, updatedAt: timestamp }
+//
+// Subcollection: leagues/{leagueId}/participants/{participantId}
+//   - type: "player" | "team"
+//   - name: string
+//   - members: list<string>
+//   - status: "active" | "removed"
+//   - createdAt: timestamp
+//
+// Subcollection: leagues/{leagueId}/matches/{matchId}
+//   - round: number, matchOrder: number
+//   - status: "scheduled" | "live" | "completed" | "cancelled"
+//   - sideA / sideB: map { participantIds: list<string>, displayName: string }
+//   - knockoutMeta: map | null
+//   - currentGame: number, liveScore: map { sideA, sideB }, games: list<map>
+//   - timer: map { state, startedAt, elapsedSeconds } | null
+//   - winner: "sideA" | "sideB" | "draw" | null
+//   - completedAt: timestamp | null, completedBy: string | null
+//   - updatedAt: timestamp
+//
+// Subcollection: leagues/{leagueId}/standings/{entityId}
+//   - participantId: string, name: string
+//   - played, won, lost, drawn, leaguePoints, pointsFor, pointsAgainst, pointDiff, winRate: number
+//   - updatedAt: timestamp
+//
+// Collection: inviteCodes/{code} (Backend-Only)
+//   - leagueId: string, createdAt: timestamp
+//
+// Collection: guestSessions/{tokenHash} (Backend-Only)
+//   - leagueId: string, isRevoked: boolean, expiresAt: timestamp, createdAt: timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request has a valid Firebase Auth token
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated caller is NOT a scoped guest token
+    function isNotGuest() {
+      return isAuthenticated() &&
+        request.auth.token.get('role', '') != 'guest';
+    }
+
+    // Check if the caller is a Guest with custom claims scoped to this leagueId
+    function isLeagueGuest(leagueId) {
+      return isAuthenticated() &&
+        request.auth.token.get('role', '') == 'guest' &&
+        request.auth.token.get('leagueId', '') == leagueId;
+    }
+
+    // Check if the caller is the Host of the given leagueId (for subcollections)
+    function isLeagueHost(leagueId) {
+      return isNotGuest() &&
+        exists(/databases/$(database)/documents/leagues/$(leagueId)) &&
+        get(/databases/$(database)/documents/leagues/$(leagueId)).data.hostId == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Backend-Only Collections (Strictly Denied to All Clients)
+    // ===============================================================
+
+    match /inviteCodes/{code} {
+      allow read, write: if false;
+    }
+
+    match /guestSessions/{tokenHash} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Leagues & Subcollections (Client Read-Only, Admin SDK Writes)
+    // ===============================================================
+
+    match /leagues/{leagueId} {
+      // Host can get their own league; Guest can get only their claimed leagueId
+      allow get: if isLeagueGuest(leagueId) ||
+        (isNotGuest() && resource.data.hostId == request.auth.uid);
+
+      // Only Hosts can list leagues, and only queries filtered by hostId == request.auth.uid
+      allow list: if isNotGuest() &&
+        resource.data.hostId == request.auth.uid;
+
+      // All mutations must go through Next.js API Routes (Firebase Admin SDK)
+      allow write: if false;
+
+      // Backend-only sensitive security documents (e.g., private/security with passwordHash)
+      match /private/{docId} {
+        allow read, write: if false;
+      }
+
+      // League participants (players or Fixed Doubles teams)
+      match /participants/{participantId} {
+        allow read: if isLeagueGuest(leagueId) || isLeagueHost(leagueId);
+        allow write: if false;
+      }
+
+      // League schedule, live scoreboard, timer, and match history
+      match /matches/{matchId} {
+        allow read: if isLeagueGuest(leagueId) || isLeagueHost(leagueId);
+        allow write: if false;
+      }
+
+      // Automatically calculated standings
+      match /standings/{entityId} {
+        allow read: if isLeagueGuest(leagueId) || isLeagueHost(leagueId);
+        allow write: if false;
+      }
+    }
+
+    // ===============================================================
+    // Default Deny Everything Else
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

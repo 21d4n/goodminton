@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+:root {
+  --bg-canvas: #000000;
+  --bg-header: #121214;
+  --bg-card: #1a1a1c;
+  --bg-elevated: #242426;
+  --bg-active-pill: #3a3a3c;
+  --accent-green: #5cd669;
+  --accent-blue: #3b82f6;
+  --accent-amber: #f59e0b;
+  --accent-red: #ef4444;
+}
+
+html,
+body {
+  background-color: #000000;
+  color: #ffffff;
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes score-flash {
+  0% {
+    color: #5cd669;
+    transform: scale(1.06);
+  }
+  100% {
+    color: #ffffff;
+    transform: scale(1);
+  }
+}
+
+.animate-score-flash {
+  animation: score-flash 400ms ease-out;
+}
