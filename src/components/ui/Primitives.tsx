@@ -9,11 +9,13 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   className = "",
+  equalWidth = false,
 }: {
   options: Array<{ value: T; label: string }>;
   value: T;
   onChange: (next: T) => void;
   className?: string;
+  equalWidth?: boolean;
 }) {
   return (
     <div
@@ -27,6 +29,8 @@ export function SegmentedControl<T extends string>({
             type="button"
             onClick={() => onChange(opt.value)}
             className={`rounded-full px-4 py-1.5 text-sm transition cursor-pointer ${
+              equalWidth ? "flex-1 text-center whitespace-nowrap" : ""
+            } ${
               active
                 ? "bg-[#3A3A3C] text-[#5CD669] font-semibold"
                 : "text-white/80 hover:text-white font-medium"

@@ -6,6 +6,13 @@ import { ConfirmSheet } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api-client";
 import type { League } from "@/types/firestore";
 
+function toLocalDateTimeInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function SettingsTab({
   league,
   onToast,
@@ -15,6 +22,12 @@ export function SettingsTab({
 }) {
   const [name, setName] = useState(league.name);
   const [location, setLocation] = useState(league.location);
+  const [startDate, setStartDate] = useState(() =>
+    toLocalDateTimeInput(league.startDate)
+  );
+  const [endDate, setEndDate] = useState(() =>
+    toLocalDateTimeInput(league.endDate)
+  );
   const [inviteActive, setInviteActive] = useState(league.invite.isActive);
   const [togglingInvite, setTogglingInvite] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -26,8 +39,16 @@ export function SettingsTab({
   useEffect(() => {
     setName(league.name);
     setLocation(league.location);
+    setStartDate(toLocalDateTimeInput(league.startDate));
+    setEndDate(toLocalDateTimeInput(league.endDate));
     setInviteActive(league.invite.isActive);
-  }, [league.name, league.location, league.invite.isActive]);
+  }, [
+    league.name,
+    league.location,
+    league.startDate,
+    league.endDate,
+    league.invite.isActive,
+  ]);
 
   async function handleToggleInviteActive() {
     if (togglingInvite) return;
@@ -71,11 +92,24 @@ export function SettingsTab({
 
   async function handleSaveInfo(e: React.FormEvent) {
     e.preventDefault();
+    if (startDate && endDate && endDate < startDate) {
+      onToast(
+        "Waktu berakhir tidak boleh lebih awal dari waktu mulai.",
+        "error"
+      );
+      return;
+    }
     setSaving(true);
     try {
       await apiFetch(`/api/leagues/${league.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ name, location, inviteActive }),
+        body: JSON.stringify({
+          name,
+          location,
+          inviteActive,
+          startDate: startDate ? new Date(startDate).toISOString() : undefined,
+          endDate: endDate ? new Date(endDate).toISOString() : undefined,
+        }),
       });
       onToast("Pengaturan liga disimpan.");
     } catch (err) {
@@ -234,6 +268,33 @@ export function SettingsTab({
             onChange={(e) => setLocation(e.target.value)}
             className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-4 text-sm text-white focus:outline-none focus:border-[#5CD669]"
           />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label className="text-xs text-zinc-400">Waktu Mulai</label>
+            <input
+              type="datetime-local"
+              value={startDate}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setStartDate(nextStart);
+                if (endDate && nextStart > endDate) {
+                  setEndDate(nextStart);
+                }
+              }}
+              className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-xs text-zinc-400">Waktu Berakhir</label>
+            <input
+              type="datetime-local"
+              min={startDate || undefined}
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"
+            />
+          </div>
         </div>
         <button
           type="submit"
