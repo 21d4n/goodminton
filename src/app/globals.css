@@ -26,12 +26,21 @@ body {
 }
 
 input[type="datetime-local"] {
-  display: block;
+  display: flex;
+  align-items: center;
   width: 100%;
   min-width: 0;
   max-width: 100%;
   -webkit-appearance: none;
   appearance: none;
+}
+
+input[type="datetime-local"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+  min-height: 1.25rem;
+  display: flex;
+  align-items: center;
 }
 
 .no-scrollbar::-webkit-scrollbar {

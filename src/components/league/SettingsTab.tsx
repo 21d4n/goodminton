@@ -301,7 +301,7 @@ export function SettingsTab({
                   setEndDate(nextStart);
                 }
               }}
-              className="block w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
+              className="w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
             />
           </div>
           <div className="space-y-1.5 min-w-0">
@@ -311,7 +311,7 @@ export function SettingsTab({
               min={startDate || undefined}
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="block w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
+              className="w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
             />
           </div>
         </div>
