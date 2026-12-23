@@ -30,8 +30,7 @@ function GoogleLogo() {
 
 export default function LandingPage() {
   const router = useRouter();
-  const { role, guestLeagueId, loading, configured, signInHostWithGoogle } =
-    useAuth();
+  const { role, loading, configured, signInHostWithGoogle } = useAuth();
   const [chars, setChars] = useState(["", "", "", ""]);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -177,17 +176,6 @@ export default function LandingPage() {
             <code className="text-white">.env.local</code> dan isi kredensial
             Firebase untuk mengaktifkan login dan database.
           </div>
-        )}
-
-        {role === "guest" && guestLeagueId && (
-          <button
-            type="button"
-            onClick={() => router.push(`/league/${guestLeagueId}`)}
-            className="w-full rounded-[20px] bg-[#1A1A1C] border border-[#5CD669]/35 px-4 py-3 flex items-center justify-between text-sm font-semibold text-[#5CD669] hover:bg-[#222224] transition cursor-pointer"
-          >
-            <span>Lanjut ke Liga Aktif</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
         )}
 
         {/* Guest Join Card */}

@@ -14,6 +14,7 @@ import {
   ChevronRight,
   ChevronUp,
   Menu,
+  Plus,
   Trophy,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
@@ -242,14 +243,24 @@ export default function HostMatchesPage() {
           <h1 className="text-[30px] font-bold tracking-tight text-white">
             Pertandingan
           </h1>
-          <button
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Buka Menu"
-            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/leagues/new")}
+              aria-label="Buat Liga"
+              className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-[#5CD669] hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Buka Menu"
+              className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          </div>
         </header>
 
         {/* Scrollable Date Tabs */}
@@ -318,7 +329,9 @@ export default function HostMatchesPage() {
                   <div className="bg-[#222224] px-4 py-3 flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => router.push(`/league/${league.id}`)}
+                      onClick={() =>
+                        router.push(`/league/${league.id}?from=matches`)
+                      }
                       className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition cursor-pointer"
                     >
                       <div className="w-7 h-7 rounded-lg bg-[#2E2E30] flex items-center justify-center text-[#5CD669] shrink-0">
@@ -361,7 +374,9 @@ export default function HostMatchesPage() {
                         </p>
                         <button
                           type="button"
-                          onClick={() => router.push(`/league/${league.id}`)}
+                          onClick={() =>
+                            router.push(`/league/${league.id}?from=matches`)
+                          }
                           className="text-xs font-semibold text-[#5CD669] hover:opacity-80 cursor-pointer"
                         >
                           Buka Liga
@@ -391,11 +406,13 @@ export default function HostMatchesPage() {
                               onClick={() => {
                                 if (cancelled || isTbd) return;
                                 if (m.status === "completed") {
-                                  router.push(`/league/${league.id}`);
+                                  router.push(
+                                    `/league/${league.id}?from=matches`
+                                  );
                                   return;
                                 }
                                 router.push(
-                                  `/league/${league.id}/match/${m.id}`
+                                  `/league/${league.id}/match/${m.id}?from=matches`
                                 );
                               }}
                               className={`min-h-[64px] px-3.5 py-3 flex items-center gap-2 transition ${
