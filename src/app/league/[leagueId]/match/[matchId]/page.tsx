@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, ChevronLeft, Pause, Play, Timer } from "lucide-react";
 import { useLeagueData } from "@/hooks/useLeagueData";
 import { ConfirmSheet, ToastPill } from "@/components/ui/Primitives";
@@ -26,7 +26,10 @@ function formatClock(totalSeconds: number): string {
 export default function LiveScoreboardPage() {
   const params = useParams<{ leagueId: string; matchId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { leagueId, matchId } = params;
+  const from = searchParams.get("from");
+  const backHref = from === "matches" ? "/matches" : `/league/${leagueId}`;
   const { league, matches, loading, error } = useLeagueData(leagueId);
 
   const match = useMemo(
@@ -152,7 +155,7 @@ export default function LiveScoreboardPage() {
       });
       setConfirmOpen(false);
       showToast("Hasil pertandingan tersimpan.");
-      router.replace(`/league/${leagueId}`);
+      router.replace(backHref);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Gagal mengirim hasil.",
@@ -186,10 +189,10 @@ export default function LiveScoreboardPage() {
           </p>
           <button
             type="button"
-            onClick={() => router.replace(`/league/${leagueId}`)}
+            onClick={() => router.replace(backHref)}
             className="rounded-full bg-white text-black font-semibold text-sm px-6 py-2.5 cursor-pointer"
           >
-            Kembali ke Liga
+            {from === "matches" ? "Kembali ke Pertandingan" : "Kembali ke Liga"}
           </button>
         </div>
       </main>
@@ -276,8 +279,8 @@ export default function LiveScoreboardPage() {
         <header className="flex items-center justify-between gap-2">
           <button
             type="button"
-            aria-label="Kembali ke liga"
-            onClick={() => router.push(`/league/${leagueId}`)}
+            aria-label="Kembali"
+            onClick={() => router.push(backHref)}
             className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />

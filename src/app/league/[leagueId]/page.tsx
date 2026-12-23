@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ChevronLeft,
   Menu,
@@ -28,6 +28,8 @@ type LeagueTab =
 export default function LeagueDetailPage() {
   const params = useParams<{ leagueId: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const from = searchParams.get("from");
   const { user, logoutHost, logoutGuest } = useAuth();
   const leagueId = params.leagueId;
 
@@ -136,7 +138,15 @@ export default function LeagueDetailPage() {
             <button
               type="button"
               aria-label="Kembali"
-              onClick={() => router.push(isHost ? "/dashboard" : "/")}
+              onClick={() =>
+                router.push(
+                  from === "matches"
+                    ? "/matches"
+                    : isHost
+                      ? "/dashboard"
+                      : "/"
+                )
+              }
               className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" />

@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen,
   Calendar,
-  History,
   LogOut,
-  Plus,
   Sparkles,
   Trophy,
 } from "lucide-react";
@@ -94,34 +92,6 @@ export function AppMenu({
                 <Trophy className="w-7 h-7 text-white" />
                 <span className="text-[12px] font-medium text-zinc-200">
                   Liga
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push("/leagues/new");
-                }}
-                className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-              >
-                <Plus className="w-7 h-7 text-[#5CD669]" />
-                <span className="text-[12px] font-medium text-zinc-200">
-                  Buat Liga
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  router.push("/history");
-                }}
-                className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-              >
-                <History className="w-7 h-7 text-white" />
-                <span className="text-[12px] font-medium text-zinc-200">
-                  Riwayat
                 </span>
               </button>
 
