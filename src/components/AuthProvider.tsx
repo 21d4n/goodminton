@@ -119,13 +119,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [configured]);
 
   const logoutGuest = useCallback(async () => {
+    // Sign out Firebase Auth FIRST so Firestore realtime listeners detach cleanly
+    // before the backend revokes the guestSessions doc (prevents transient permission-denied flash).
+    if (configured) {
+      await signOut(getFirebaseAuth()).catch(() => {});
+    }
     await fetch("/api/guest/logout", {
       method: "POST",
       credentials: "include",
     }).catch(() => {});
-    if (configured) {
-      await signOut(getFirebaseAuth()).catch(() => {});
-    }
   }, [configured]);
 
   return (

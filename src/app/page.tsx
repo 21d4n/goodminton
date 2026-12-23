@@ -33,7 +33,9 @@ export default function LandingPage() {
   const { role, guestLeagueId, loading, configured, signInHostWithGoogle } =
     useAuth();
   const [chars, setChars] = useState(["", "", "", ""]);
-  const [error, setError] = useState<string | null>(null);
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [checkingCode, setCheckingCode] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const focusResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -42,13 +44,10 @@ export default function LandingPage() {
     if (loading) return;
     if (role === "host") {
       router.replace("/dashboard");
-    } else if (role === "guest" && guestLeagueId) {
-      router.replace(`/league/${guestLeagueId}`);
     }
-  }, [loading, role, guestLeagueId, router]);
+  }, [loading, role, router]);
 
-  // Safeguard: if user closes the OAuth popup and the browser delays/swallows the reject event,
-  // reset the button state shortly after the main window regains focus.
+  // Safeguard: reset button if user closes OAuth popup and browser swallows reject event
   useEffect(() => {
     if (!signingIn) return;
     function handleWindowFocus() {
@@ -79,14 +78,14 @@ export default function LandingPage() {
       setChars(next);
       const focusIdx = Math.min(clean.length, 3);
       inputRefs.current[focusIdx]?.focus();
-      setError(null);
+      setCodeError(null);
       return;
     }
 
     const next = [...chars];
     next[idx] = clean[0];
     setChars(next);
-    setError(null);
+    setCodeError(null);
     if (idx < 3) {
       inputRefs.current[idx + 1]?.focus();
     }
@@ -98,18 +97,34 @@ export default function LandingPage() {
     }
   }
 
-  function handleJoinSubmit(e: React.FormEvent) {
+  async function handleJoinSubmit(e: React.FormEvent) {
     e.preventDefault();
     const code = chars.join("").trim().toUpperCase();
     if (code.length !== 4) {
-      setError("Masukkan 4 karakter kode undangan.");
+      setCodeError("Kode undangan tidak valid");
       return;
     }
-    router.push(`/join/${code}`);
+
+    setCodeError(null);
+    setCheckingCode(true);
+    try {
+      const res = await fetch(
+        `/api/guest/preview?code=${encodeURIComponent(code)}`
+      );
+      if (!res.ok) {
+        setCodeError("Kode undangan tidak valid");
+        return;
+      }
+      router.push(`/join/${code}`);
+    } catch {
+      setCodeError("Gagal memeriksa kode undangan. Coba lagi.");
+    } finally {
+      setCheckingCode(false);
+    }
   }
 
   async function handleGoogleLogin() {
-    setError(null);
+    setAuthError(null);
     setSigningIn(true);
     try {
       await signInHostWithGoogle();
@@ -126,7 +141,13 @@ export default function LandingPage() {
       ) {
         return;
       }
-      setError(
+      if (code === "auth/unauthorized-domain") {
+        setAuthError(
+          "Domain ini belum diizinkan di Firebase Auth. Buka lewat localhost atau tambahkan domain ini di Firebase Console."
+        );
+        return;
+      }
+      setAuthError(
         err instanceof Error
           ? err.message
           : "Gagal masuk dengan Google. Coba lagi."
@@ -158,6 +179,17 @@ export default function LandingPage() {
           </div>
         )}
 
+        {role === "guest" && guestLeagueId && (
+          <button
+            type="button"
+            onClick={() => router.push(`/league/${guestLeagueId}`)}
+            className="w-full rounded-[20px] bg-[#1A1A1C] border border-[#5CD669]/35 px-4 py-3 flex items-center justify-between text-sm font-semibold text-[#5CD669] hover:bg-[#222224] transition cursor-pointer"
+          >
+            <span>Lanjut ke Liga Aktif</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
+
         {/* Guest Join Card */}
         <section className="rounded-[24px] bg-[#1A1A1C] border border-white/[0.08] p-5 space-y-4">
           <div className="space-y-1">
@@ -168,32 +200,38 @@ export default function LandingPage() {
           </div>
 
           <form onSubmit={handleJoinSubmit} className="space-y-4">
-            <div className="flex items-center justify-center gap-2.5">
-              {chars.map((ch, idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    inputRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  maxLength={4}
-                  value={ch}
-                  aria-label={`Karakter kode ${idx + 1}`}
-                  onChange={(e) => handleCharChange(idx, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(idx, e)}
-                  className="w-14 h-14 rounded-2xl bg-[#121214] border border-white/[0.12] text-center text-2xl font-bold uppercase tabular-nums text-white focus:outline-none focus:border-[#5CD669] transition"
-                />
-              ))}
+            <div className="space-y-2">
+              <div className="flex items-center justify-center gap-2.5">
+                {chars.map((ch, idx) => (
+                  <input
+                    key={idx}
+                    ref={(el) => {
+                      inputRefs.current[idx] = el;
+                    }}
+                    type="text"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    maxLength={4}
+                    value={ch}
+                    aria-label={`Karakter kode ${idx + 1}`}
+                    onChange={(e) => handleCharChange(idx, e.target.value)}
+                    onKeyDown={(e) => handleKeyDown(idx, e)}
+                    className="w-14 h-14 rounded-2xl bg-[#121214] border border-white/[0.12] text-center text-2xl font-bold uppercase tabular-nums text-white focus:outline-none focus:border-[#5CD669] transition"
+                  />
+                ))}
+              </div>
+              {codeError && (
+                <p className="text-center text-xs text-red-400">{codeError}</p>
+              )}
             </div>
 
             <button
               type="submit"
-              className="w-full h-11 rounded-full bg-white text-black font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-zinc-200 active:scale-[0.98] transition cursor-pointer"
+              disabled={checkingCode}
+              className="w-full h-11 rounded-full bg-white text-black font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-zinc-200 active:scale-[0.98] transition disabled:opacity-50 cursor-pointer"
             >
-              <span>Gabung Liga</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>{checkingCode ? "Memeriksa..." : "Gabung Liga"}</span>
+              {!checkingCode && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
         </section>
@@ -214,11 +252,10 @@ export default function LandingPage() {
               {signingIn ? "Menghubungkan..." : "Masuk dengan Google"}
             </span>
           </button>
+          {authError && (
+            <p className="text-xs text-red-400 leading-relaxed">{authError}</p>
+          )}
         </section>
-
-        {error && (
-          <p className="text-center text-xs text-red-400 px-2">{error}</p>
-        )}
       </div>
     </main>
   );

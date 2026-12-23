@@ -44,14 +44,18 @@ export function AppMenu({
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 h-dvh w-screen overflow-hidden">
+      {/* Full-viewport backdrop with subtle blur & darken (avoids mobile landscape crop) */}
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-[28px] bg-[#0E0E10] border border-white/[0.12] p-4 shadow-2xl shadow-black/80"
-      >
+        className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      {/* Anchored slightly below the top-right hamburger button */}
+      <div className="relative z-10 max-w-4xl mx-auto px-4 md:px-6 pt-16 flex justify-end pointer-events-none">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-auto w-full max-w-[300px] sm:max-w-xs rounded-[28px] bg-[#0E0E10] border border-white/[0.12] p-4 shadow-2xl shadow-black/80"
+        >
         <div className="flex items-center justify-between px-1 pb-4">
           <h2 className="text-2xl font-bold text-white">Menu</h2>
           <div className="flex items-center gap-2 min-w-0">
@@ -200,6 +204,7 @@ export function AppMenu({
               </button>
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>
