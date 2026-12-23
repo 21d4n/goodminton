@@ -9,12 +9,13 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { ChevronDown, Menu, Plus, Search, Trophy } from "lucide-react";
+import { ChevronDown, Menu, Plus, Search, Trash2, Trophy } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { AppMenu } from "@/components/AppMenu";
+import { apiFetch } from "@/lib/api-client";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { toIsoString } from "@/lib/firebase/serialize";
-import { StatusChip } from "@/components/ui/Primitives";
+import { ConfirmSheet, StatusChip, ToastPill } from "@/components/ui/Primitives";
 import {
   formatCompetitionShort,
   formatTournamentLabel,
@@ -31,6 +32,31 @@ export default function DashboardPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<League | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  async function handleDeleteLeague() {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await apiFetch(`/api/leagues/${toDelete.id}`, { method: "DELETE" });
+      setToast({ message: `Liga "${toDelete.name}" dihapus.`, type: "success" });
+      setToDelete(null);
+      setTimeout(() => setToast(null), 2600);
+    } catch (err) {
+      setToast({
+        message: err instanceof Error ? err.message : "Gagal menghapus liga.",
+        type: "error",
+      });
+      setTimeout(() => setToast(null), 2600);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     if (loading) return;
@@ -112,9 +138,8 @@ export default function DashboardPage() {
 
   function renderLeagueCard(league: League, mutedIcon = false) {
     return (
-      <button
+      <div
         key={league.id}
-        type="button"
         onClick={() => router.push(`/league/${league.id}`)}
         className="w-full text-left rounded-[18px] bg-[#1A1A1C] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#222224] active:scale-[0.99] transition cursor-pointer"
       >
@@ -140,8 +165,21 @@ export default function DashboardPage() {
             </p>
           </div>
         </div>
-        <StatusChip status={league.status} />
-      </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <StatusChip status={league.status} />
+          <button
+            type="button"
+            aria-label={`Hapus liga ${league.name}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setToDelete(league);
+            }}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -280,6 +318,19 @@ export default function DashboardPage() {
           router.replace("/");
         }}
       />
+
+      <ConfirmSheet
+        open={Boolean(toDelete)}
+        title={`Hapus Liga "${toDelete?.name}"?`}
+        description="Seluruh peserta, jadwal, skor, klasemen, kode undangan, dan sesi guest liga ini akan dihapus permanen."
+        confirmLabel="Ya, Hapus Permanen"
+        destructive
+        busy={deleting}
+        onConfirm={handleDeleteLeague}
+        onCancel={() => setToDelete(null)}
+      />
+
+      <ToastPill message={toast?.message ?? null} type={toast?.type} />
     </main>
   );
 }

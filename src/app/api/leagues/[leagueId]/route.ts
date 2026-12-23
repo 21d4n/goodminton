@@ -181,3 +181,58 @@ export async function PATCH(
     return apiError("Gagal memperbarui pengaturan liga.", 500);
   }
 }
+
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ leagueId: string }> }
+) {
+  const { leagueId } = await context.params;
+  const verified = await verifyLeagueHost(request, leagueId);
+  if (!verified) return apiError("Akses ditolak.", 403);
+
+  try {
+    const db = getAdminDb();
+    const leagueRef = db.collection("leagues").doc(leagueId);
+    const inviteCode = verified.leagueData.invite?.code as string | undefined;
+
+    // Find all guest sessions for this league so we can revoke tokens and delete them
+    const sessionsSnap = await db
+      .collection("guestSessions")
+      .where("leagueId", "==", leagueId)
+      .get();
+
+    // Delete invite code & guest sessions in chunked batches (max 450 ops per batch)
+    const refsToDelete: FirebaseFirestore.DocumentReference[] = [];
+    if (inviteCode) {
+      refsToDelete.push(db.collection("inviteCodes").doc(inviteCode));
+    }
+    for (const s of sessionsSnap.docs) {
+      refsToDelete.push(s.ref);
+    }
+
+    for (let i = 0; i < refsToDelete.length; i += 450) {
+      const batch = db.batch();
+      for (const ref of refsToDelete.slice(i, i + 450)) {
+        batch.delete(ref);
+      }
+      await batch.commit();
+    }
+
+    // Revoke refresh tokens for any active guest sessions (best-effort)
+    if (sessionsSnap.docs.length > 0) {
+      await Promise.allSettled(
+        sessionsSnap.docs.map((s) =>
+          getAdminAuth().revokeRefreshTokens(`guest_${s.id.slice(0, 24)}`)
+        )
+      );
+    }
+
+    // Recursively delete league document and all subcollections
+    // (participants, matches, standings, private)
+    await db.recursiveDelete(leagueRef);
+
+    return NextResponse.json({ ok: true });
+  } catch {
+    return apiError("Gagal menghapus liga.", 500);
+  }
+}

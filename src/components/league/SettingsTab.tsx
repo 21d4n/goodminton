@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Copy, Check, KeyRound } from "lucide-react";
 import { ConfirmSheet } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api-client";
@@ -20,6 +21,7 @@ export function SettingsTab({
   league: League;
   onToast: (msg: string, type?: "success" | "error") => void;
 }) {
+  const router = useRouter();
   const [name, setName] = useState(league.name);
   const [location, setLocation] = useState(league.location);
   const [startDate, setStartDate] = useState(() =>
@@ -35,6 +37,8 @@ export function SettingsTab({
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setName(league.name);
@@ -161,6 +165,21 @@ export function SettingsTab({
       );
     } finally {
       setEnding(false);
+    }
+  }
+
+  async function handleDeleteLeague() {
+    setDeleting(true);
+    try {
+      await apiFetch(`/api/leagues/${league.id}`, { method: "DELETE" });
+      setConfirmDelete(false);
+      router.replace("/dashboard");
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : "Gagal menghapus liga.",
+        "error"
+      );
+      setDeleting(false);
     }
   }
 
@@ -325,15 +344,44 @@ export function SettingsTab({
         </section>
       )}
 
+      {/* Danger Zone: Delete League */}
+      <section className="rounded-[20px] bg-[#1A1A1C] border border-red-500/20 p-4 space-y-3">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold text-red-400">Hapus Liga</h3>
+          <p className="text-xs text-zinc-400">
+            Menghapus permanen liga ini beserta seluruh peserta, jadwal, skor,
+            klasemen, dan sesi guest.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setConfirmDelete(true)}
+          className="w-full h-10 rounded-full bg-red-500/15 text-red-400 border border-red-500/30 font-semibold text-sm hover:bg-red-500/25 transition cursor-pointer"
+        >
+          Hapus Liga Permanen
+        </button>
+      </section>
+
       <ConfirmSheet
         open={confirmEnd}
         title="Akhiri Liga Sekarang?"
-        description="Liga akan ditandai sebagai Selesai dan dipindahkan ke Riwayat Liga."
+        description="Liga akan ditandai sebagai Selesai dan pertandingan tersisa dibatalkan."
         confirmLabel="Ya, Akhiri Liga"
         destructive
         busy={ending}
         onConfirm={handleEndLeague}
         onCancel={() => setConfirmEnd(false)}
+      />
+
+      <ConfirmSheet
+        open={confirmDelete}
+        title={`Hapus Liga "${league.name}"?`}
+        description="Seluruh data liga ini akan dihapus permanen dan tidak dapat dikembalikan."
+        confirmLabel="Ya, Hapus Permanen"
+        destructive
+        busy={deleting}
+        onConfirm={handleDeleteLeague}
+        onCancel={() => setConfirmDelete(false)}
       />
     </div>
   );
