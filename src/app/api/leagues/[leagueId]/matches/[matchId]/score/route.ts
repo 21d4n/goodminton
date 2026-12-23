@@ -1,0 +1,147 @@
+import { NextRequest, NextResponse } from "next/server";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getAdminDb } from "@/lib/firebase/admin";
+import { apiError, verifyLeagueActor } from "@/lib/auth/server";
+import { evaluateGameWinner } from "@/lib/engine/scoring";
+import type { GameScore, MatchSettings } from "@/types/firestore";
+
+interface ScorePayload {
+  action?: "increment" | "next_game";
+  side?: "sideA" | "sideB";
+  delta?: 1 | -1;
+}
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ leagueId: string; matchId: string }> }
+) {
+  const { leagueId, matchId } = await context.params;
+  const actor = await verifyLeagueActor(request, leagueId);
+  if (!actor) return apiError("Sesi tidak valid atau akses ditolak.", 401);
+
+  let body: ScorePayload;
+  try {
+    body = await request.json();
+  } catch {
+    return apiError("Payload tidak valid.", 400);
+  }
+
+  const db = getAdminDb();
+  const leagueRef = db.collection("leagues").doc(leagueId);
+  const matchRef = leagueRef.collection("matches").doc(matchId);
+
+  if (body.action === "next_game") {
+    try {
+      await db.runTransaction(async (tx) => {
+        const [leagueSnap, matchSnap] = await Promise.all([
+          tx.get(leagueRef),
+          tx.get(matchRef),
+        ]);
+        if (!leagueSnap.exists || !matchSnap.exists) throw new Error("NOT_FOUND");
+
+        const league = leagueSnap.data()!;
+        const match = matchSnap.data()!;
+        if (match.status === "completed" || match.status === "cancelled") {
+          throw new Error("MATCH_CLOSED");
+        }
+
+        const settings = league.matchSettings as MatchSettings;
+        if (settings.gameFormat !== "best_of_3") {
+          throw new Error("NOT_BO3");
+        }
+
+        const currentGame = (match.currentGame as number) ?? 1;
+        const liveScore = (match.liveScore as { sideA: number; sideB: number }) ?? {
+          sideA: 0,
+          sideB: 0,
+        };
+
+        const winner = evaluateGameWinner(liveScore.sideA, liveScore.sideB, settings);
+        if (!winner) throw new Error("GAME_NOT_FINISHED");
+
+        const games: GameScore[] = Array.isArray(match.games) ? [...match.games] : [];
+        games.push({
+          gameNumber: currentGame,
+          sideA: liveScore.sideA,
+          sideB: liveScore.sideB,
+        });
+
+        const winsA = games.filter((g) => evaluateGameWinner(g.sideA, g.sideB, settings) === "sideA").length;
+        const winsB = games.filter((g) => evaluateGameWinner(g.sideA, g.sideB, settings) === "sideB").length;
+        if (winsA >= 2 || winsB >= 2 || currentGame >= 3) {
+          throw new Error("MATCH_READY_TO_SUBMIT");
+        }
+
+        tx.update(matchRef, {
+          games,
+          currentGame: currentGame + 1,
+          liveScore: { sideA: 0, sideB: 0 },
+          status: "live",
+          updatedAt: Timestamp.now(),
+        });
+      });
+
+      return NextResponse.json({ ok: true });
+    } catch (err) {
+      const code = err instanceof Error ? err.message : "";
+      if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+      if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
+      if (code === "NOT_BO3") return apiError("Pertandingan ini hanya 1 game.", 400);
+      if (code === "GAME_NOT_FINISHED") {
+        return apiError("Game saat ini belum mencapai syarat kemenangan.", 400);
+      }
+      if (code === "MATCH_READY_TO_SUBMIT") {
+        return apiError("Pertandingan sudah memiliki pemenang, silakan kirim hasil.", 400);
+      }
+      return apiError("Gagal lanjut ke game berikutnya.", 500);
+    }
+  }
+
+  const side = body.side;
+  const delta = body.delta;
+  if ((side !== "sideA" && side !== "sideB") || (delta !== 1 && delta !== -1)) {
+    return apiError("Parameter side atau delta tidak valid.", 400);
+  }
+
+  try {
+    if (delta === 1) {
+      // Atomic increment without read-modify-write overwrite race
+      const snap = await matchRef.get();
+      if (!snap.exists) return apiError("Pertandingan tidak ditemukan.", 404);
+      const status = snap.data()!.status as string;
+      if (status === "completed" || status === "cancelled") {
+        return apiError("Pertandingan sudah selesai atau dibatalkan.", 409);
+      }
+      await matchRef.update({
+        [`liveScore.${side}`]: FieldValue.increment(1),
+        status: "live",
+        updatedAt: Timestamp.now(),
+      });
+      return NextResponse.json({ ok: true });
+    }
+
+    // delta === -1: guard floor at 0 atomically inside transaction
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(matchRef);
+      if (!snap.exists) throw new Error("NOT_FOUND");
+      const data = snap.data()!;
+      if (data.status === "completed" || data.status === "cancelled") {
+        throw new Error("MATCH_CLOSED");
+      }
+      const currentVal = (data.liveScore?.[side] as number) ?? 0;
+      if (currentVal <= 0) return;
+
+      tx.update(matchRef, {
+        [`liveScore.${side}`]: FieldValue.increment(-1),
+        updatedAt: Timestamp.now(),
+      });
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    const code = err instanceof Error ? err.message : "";
+    if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+    if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
+    return apiError("Gagal memperbarui skor.", 500);
+  }
+}
