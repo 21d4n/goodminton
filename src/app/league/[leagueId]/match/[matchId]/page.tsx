@@ -45,13 +45,15 @@ export default function LiveScoreboardPage() {
     type: "success" | "error";
   } | null>(null);
 
-  // Flash visual feedback on remote score update
+  // Flash visual feedback + optimistic delta reconciliation for instant 0ms score taps
   const prevScores = useRef<{ sideA: number; sideB: number } | null>(null);
+  const prevGameRef = useRef<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashATimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashBTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [flashA, setFlashA] = useState(false);
   const [flashB, setFlashB] = useState(false);
+  const [pendingDelta, setPendingDelta] = useState({ sideA: 0, sideB: 0 });
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -72,14 +74,37 @@ export default function LiveScoreboardPage() {
 
   useEffect(() => {
     if (!match) return;
+    if (prevGameRef.current !== null && prevGameRef.current !== match.currentGame) {
+      setPendingDelta({ sideA: 0, sideB: 0 });
+    }
+    prevGameRef.current = match.currentGame;
+
     const prev = prevScores.current;
     if (prev) {
-      if (prev.sideA !== match.liveScore.sideA) {
+      const diffA = match.liveScore.sideA - prev.sideA;
+      const diffB = match.liveScore.sideB - prev.sideB;
+
+      if (diffA !== 0 || diffB !== 0) {
+        setPendingDelta((cur) => ({
+          sideA:
+            diffA !== 0 && Math.sign(cur.sideA) === Math.sign(diffA)
+              ? Math.sign(cur.sideA) *
+                Math.max(0, Math.abs(cur.sideA) - Math.abs(diffA))
+              : cur.sideA,
+          sideB:
+            diffB !== 0 && Math.sign(cur.sideB) === Math.sign(diffB)
+              ? Math.sign(cur.sideB) *
+                Math.max(0, Math.abs(cur.sideB) - Math.abs(diffB))
+              : cur.sideB,
+        }));
+      }
+
+      if (diffA !== 0) {
         if (flashATimerRef.current) clearTimeout(flashATimerRef.current);
         setFlashA(true);
         flashATimerRef.current = setTimeout(() => setFlashA(false), 400);
       }
-      if (prev.sideB !== match.liveScore.sideB) {
+      if (diffB !== 0) {
         if (flashBTimerRef.current) clearTimeout(flashBTimerRef.current);
         setFlashB(true);
         flashBTimerRef.current = setTimeout(() => setFlashB(false), 400);
@@ -99,12 +124,22 @@ export default function LiveScoreboardPage() {
     if (!match || match.status === "completed" || match.status === "cancelled") {
       return;
     }
+    // Instant optimistic update on screen
+    setPendingDelta((cur) => ({
+      ...cur,
+      [side]: cur[side] + delta,
+    }));
     try {
       await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
         method: "POST",
         body: JSON.stringify({ side, delta }),
       });
     } catch (err) {
+      // Rollback optimistic delta on error
+      setPendingDelta((cur) => ({
+        ...cur,
+        [side]: cur[side] - delta,
+      }));
       showToast(
         err instanceof Error ? err.message : "Gagal memperbarui skor.",
         "error"
@@ -223,14 +258,19 @@ export default function LiveScoreboardPage() {
   const remainingSec = Math.max(0, totalLimitSec - elapsedSec);
   const isTimeUp = isTimeLimit && !isClosed && totalLimitSec > 0 && remainingSec === 0;
 
-  const gameWinner = evaluateGameWinner(
-    match.liveScore.sideA,
-    match.liveScore.sideB,
-    settings
+  const displayScoreA = Math.max(
+    0,
+    Math.min(99, match.liveScore.sideA + pendingDelta.sideA)
   );
-  const deuceActive = !isTimeLimit && isDeuce(match.liveScore.sideA, match.liveScore.sideB, settings);
+  const displayScoreB = Math.max(
+    0,
+    Math.min(99, match.liveScore.sideB + pendingDelta.sideB)
+  );
+
+  const gameWinner = evaluateGameWinner(displayScoreA, displayScoreB, settings);
+  const deuceActive = !isTimeLimit && isDeuce(displayScoreA, displayScoreB, settings);
   const gamePointSide = !isTimeLimit
-    ? isGamePoint(match.liveScore.sideA, match.liveScore.sideB, settings)
+    ? isGamePoint(displayScoreA, displayScoreB, settings)
     : null;
 
   // Preview games array if submitted now
@@ -238,8 +278,8 @@ export default function LiveScoreboardPage() {
   if (!previewGames.some((g) => g.gameNumber === match.currentGame)) {
     previewGames.push({
       gameNumber: match.currentGame,
-      sideA: match.liveScore.sideA,
-      sideB: match.liveScore.sideB,
+      sideA: displayScoreA,
+      sideB: displayScoreB,
     });
   }
   const previewOutcome = evaluateMatchOutcome(
@@ -357,8 +397,7 @@ export default function LiveScoreboardPage() {
         <section className="grid grid-cols-2 gap-3">
           {(["sideA", "sideB"] as const).map((side) => {
             const sideInfo = side === "sideA" ? match.sideA : match.sideB;
-            const score =
-              side === "sideA" ? match.liveScore.sideA : match.liveScore.sideB;
+            const score = side === "sideA" ? displayScoreA : displayScoreB;
             const flashing = side === "sideA" ? flashA : flashB;
 
             return (
