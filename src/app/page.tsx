@@ -161,23 +161,15 @@ export default function LandingPage() {
     <main className="min-h-screen bg-black text-white flex flex-col justify-center px-4 py-8">
       <div className="w-full max-w-md mx-auto space-y-6">
         {/* Hero */}
-        <header className="flex flex-col items-center text-center space-y-2.5">
+        <header className="flex justify-center">
           <Image
-            src="/logo.png"
-            alt="Goodminton"
-            width={88}
-            height={88}
+            src="/full-logo.jpeg"
+            alt="Goodminton - Livescore & Stats"
+            width={640}
+            height={574}
             priority
-            className="w-[88px] h-[88px] object-contain"
+            className="w-52 sm:w-56 h-auto object-contain"
           />
-          <div className="space-y-1">
-            <h1 className="font-brand text-[32px] font-bold tracking-tight text-[#5CD669] leading-none">
-              goodminton
-            </h1>
-            <p className="text-[11px] font-medium tracking-[0.26em] uppercase text-white/90">
-              LIVESCORE &amp; STATS
-            </p>
-          </div>
         </header>
 
         {!configured && (
