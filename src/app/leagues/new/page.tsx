@@ -253,7 +253,7 @@ export default function NewLeaguePage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <label className="text-xs text-zinc-400">Waktu Mulai</label>
                 <input
                   type="datetime-local"
@@ -267,10 +267,10 @@ export default function NewLeaguePage() {
                       setEndDate(nextStart);
                     }
                   }}
-                  className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"
+                  className="block w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <label className="text-xs text-zinc-400">Waktu Berakhir</label>
                 <input
                   type="datetime-local"
@@ -278,7 +278,7 @@ export default function NewLeaguePage() {
                   min={endMin}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"
+                  className="block w-full min-w-0 max-w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums appearance-none focus:outline-none focus:border-[#5CD669]"
                 />
               </div>
             </div>
