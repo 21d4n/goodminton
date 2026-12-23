@@ -168,7 +168,7 @@ export default function LandingPage() {
             width={640}
             height={574}
             priority
-            className="w-52 sm:w-56 h-auto object-contain"
+            className="w-40 sm:w-44 h-auto object-contain"
           />
         </header>
 
