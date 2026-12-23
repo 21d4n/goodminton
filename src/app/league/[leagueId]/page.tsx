@@ -14,18 +14,14 @@ import { StandingsTab } from "@/components/league/StandingsTab";
 import { MatchesTab } from "@/components/league/MatchesTab";
 import { ParticipantsTab } from "@/components/league/ParticipantsTab";
 import { SettingsTab } from "@/components/league/SettingsTab";
+import { InfoTab } from "@/components/league/InfoTab";
 import { AppMenu } from "@/components/AppMenu";
 import { ToastPill } from "@/components/ui/Primitives";
-import {
-  formatCompetitionShort,
-  formatTournamentLabel,
-} from "@/lib/constants";
-import { getBestOf } from "@/lib/engine/scoring";
 
 type LeagueTab =
   | "standings"
   | "schedule"
-  | "history"
+  | "info"
   | "participants"
   | "settings";
 
@@ -41,7 +37,6 @@ export default function LeagueDetailPage() {
   const [activeTab, setActiveTab] = useState<LeagueTab>("schedule");
   const [tabInitialized, setTabInitialized] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
@@ -122,7 +117,7 @@ export default function LeagueDetailPage() {
   const tabs: Array<{ key: LeagueTab; label: string }> = [
     ...(isRoundRobin ? [{ key: "standings" as const, label: "Klasemen" }] : []),
     { key: "schedule", label: isRoundRobin ? "Jadwal" : "Bracket" },
-    { key: "history", label: "Riwayat" },
+    { key: "info", label: "Info" },
     ...(isHost
       ? [
           { key: "participants" as const, label: "Peserta" },
@@ -188,12 +183,7 @@ export default function LeagueDetailPage() {
                 {league.name}
               </h1>
               <p className="text-sm text-zinc-400 truncate">
-                {league.location} •{" "}
-                {formatCompetitionShort(
-                  league.competitionType,
-                  league.doublesFormat
-                )}{" "}
-                • {formatTournamentLabel(league.tournamentFormat)}
+                {league.location || "-"}
               </p>
             </div>
           </div>
@@ -240,13 +230,11 @@ export default function LeagueDetailPage() {
           />
         )}
 
-        {activeTab === "history" && (
-          <MatchesTab
+        {activeTab === "info" && (
+          <InfoTab
             league={league}
-            matches={matches}
-            isHost={isHost}
-            historyOnly
-            onToast={showToast}
+            participants={participants}
+            onCopyInvite={copyInvite}
           />
         )}
 
@@ -272,7 +260,6 @@ export default function LeagueDetailPage() {
         userName={user?.displayName || user?.email || ""}
         leagueId={league.id}
         onClose={() => setMenuOpen(false)}
-        onOpenInfo={() => setInfoOpen(true)}
         onLogout={async () => {
           if (isHost) {
             await logoutHost();
@@ -282,79 +269,6 @@ export default function LeagueDetailPage() {
           router.replace("/");
         }}
       />
-
-      {/* Guest Info Liga Sheet */}
-      {infoOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
-          onClick={() => setInfoOpen(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-[28px] bg-[#121214] border border-white/[0.12] p-5 space-y-4"
-          >
-            <h2 className="text-lg font-bold text-white">Info & Aturan Liga</h2>
-            <div className="rounded-2xl bg-[#1A1A1C] p-4 space-y-2 text-sm">
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Format</span>
-                <span className="text-white font-medium">
-                  {formatCompetitionShort(
-                    league.competitionType,
-                    league.doublesFormat
-                  )}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Sistem</span>
-                <span className="text-white font-medium">
-                  {formatTournamentLabel(league.tournamentFormat)}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Round</span>
-                <span className="text-white font-medium">
-                  {getBestOf(league.matchSettings) > 1
-                    ? `Best of ${getBestOf(league.matchSettings)}`
-                    : "1 Round"}
-                </span>
-              </div>
-              {isRoundRobin && (
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Jumlah Leg</span>
-                  <span className="text-white font-medium tabular-nums">
-                    {league.legs ?? 1} Leg
-                  </span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-zinc-400">Target Skor</span>
-                <span className="text-white font-medium tabular-nums">
-                  {league.matchSettings.targetScore}
-                  {league.matchSettings.deuceEnabled
-                    ? ` (Deuce maks ${league.matchSettings.maxDeuceScore})`
-                    : " (Tanpa Deuce)"}
-                </span>
-              </div>
-              {league.matchSettings.roundRobinMode === "time_limit" && (
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Time Limit</span>
-                  <span className="text-white font-medium tabular-nums">
-                    {Math.round((league.matchSettings.timeLimitSeconds ?? 0) / 60)}{" "}
-                    menit (seri diperbolehkan)
-                  </span>
-                </div>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setInfoOpen(false)}
-              className="w-full rounded-full bg-white text-black py-2.5 text-sm font-semibold cursor-pointer"
-            >
-              Tutup
-            </button>
-          </div>
-        </div>
-      )}
 
       <ToastPill message={toast?.message ?? null} type={toast?.type} />
     </main>

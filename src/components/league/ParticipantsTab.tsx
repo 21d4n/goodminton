@@ -27,7 +27,6 @@ export function ParticipantsTab({
   const [name, setName] = useState("");
   const [member1, setMember1] = useState("");
   const [member2, setMember2] = useState("");
-  const [legsInput, setLegsInput] = useState(String(league.legs ?? 1));
   const [adding, setAdding] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [toDelete, setToDelete] = useState<Participant | null>(null);
@@ -89,19 +88,12 @@ export function ParticipantsTab({
 
   async function handleGenerateSchedule() {
     setGenerating(true);
-    const parsedLegs = Math.floor(Number(legsInput));
-    const legs =
-      Number.isFinite(parsedLegs) && parsedLegs >= 1
-        ? Math.min(10, parsedLegs)
-        : (league.legs ?? 1);
     try {
       const res = await apiFetch<{ count: number }>(
         `/api/leagues/${league.id}/schedule`,
         {
           method: "POST",
-          body: JSON.stringify(
-            league.tournamentFormat === "round_robin" ? { legs } : {}
-          ),
+          body: JSON.stringify({}),
         }
       );
       onToast(`Berhasil membuat ${res.count} pertandingan.`);
@@ -243,26 +235,6 @@ export function ParticipantsTab({
       {/* Generate Schedule CTA */}
       {!isCompleted && (
         <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-4 space-y-3">
-        {league.tournamentFormat === "round_robin" && (
-          <div className="flex items-center justify-between gap-3">
-            <label className="text-xs text-zinc-300">Jumlah Leg</label>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={10}
-              value={legsInput}
-              onChange={(e) => setLegsInput(e.target.value)}
-              onBlur={() => {
-                const n = Math.floor(Number(legsInput));
-                setLegsInput(
-                  String(Number.isFinite(n) && n >= 1 ? Math.min(10, n) : 1)
-                );
-              }}
-              className="w-20 h-9 rounded-full bg-[#121214] border border-white/[0.12] text-center text-sm font-semibold tabular-nums text-white"
-            />
-          </div>
-        )}
         <button
           type="button"
           disabled={

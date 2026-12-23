@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   BookOpen,
   History,
-  Info,
   LogOut,
   Plus,
   Sparkles,
@@ -19,7 +18,6 @@ export function AppMenu({
   userName,
   leagueId,
   onClose,
-  onOpenInfo,
   onLogout,
 }: {
   open: boolean;
@@ -27,7 +25,6 @@ export function AppMenu({
   userName: string;
   leagueId?: string;
   onClose: () => void;
-  onOpenInfo?: () => void;
   onLogout: () => void;
 }) {
   const router = useRouter();
@@ -159,23 +156,7 @@ export function AppMenu({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-x-2">
-              {onOpenInfo && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenInfo();
-                  }}
-                  className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-                >
-                  <Info className="w-7 h-7 text-white" />
-                  <span className="text-[12px] font-medium text-zinc-200">
-                    Info Liga
-                  </span>
-                </button>
-              )}
-
+            <div className="grid grid-cols-2 gap-x-2">
               <a
                 href={BWF_RULES_URL}
                 target="_blank"
