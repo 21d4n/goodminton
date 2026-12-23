@@ -76,11 +76,24 @@ service cloud.firestore {
         request.auth.token.get('role', '') != 'guest';
     }
 
+    // Check if the caller's guest session doc is active, scoped, and unexpired
+    function isActiveGuestSession(sessionId, leagueId) {
+      let sessionPath = /databases/$(database)/documents/guestSessions/$(sessionId);
+      return exists(sessionPath) &&
+        get(sessionPath).data.isRevoked == false &&
+        get(sessionPath).data.leagueId == leagueId &&
+        get(sessionPath).data.expiresAt > request.time;
+    }
+
     // Check if the caller is a Guest with custom claims scoped to this leagueId
     function isLeagueGuest(leagueId) {
+      let sessionId = request.auth.token.get('sessionId', '');
       return isAuthenticated() &&
         request.auth.token.get('role', '') == 'guest' &&
-        request.auth.token.get('leagueId', '') == leagueId;
+        request.auth.token.get('leagueId', '') == leagueId &&
+        sessionId is string &&
+        sessionId != '' &&
+        isActiveGuestSession(sessionId, leagueId);
     }
 
     // Check if the caller is the Host of the given leagueId (for subcollections)

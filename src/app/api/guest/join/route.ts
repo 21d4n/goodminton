@@ -7,20 +7,26 @@ import {
   attachGuestCookie,
   generateSessionToken,
   GUEST_SESSION_TTL_MS,
+  INVITE_CODE_REGEX,
+  MAX_PASSWORD_BYTES,
   sha256,
 } from "@/lib/auth/server";
 
 export async function POST(request: NextRequest) {
-  let body: { code?: string; password?: string };
+  let body: { code?: unknown; password?: unknown };
   try {
-    body = await request.json();
+    const parsed = await request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return apiError("Payload tidak valid.", 400);
+    }
+    body = parsed as { code?: unknown; password?: unknown };
   } catch {
     return apiError("Payload tidak valid.", 400);
   }
 
-  const code = body.code?.trim().toUpperCase();
-  if (!code || code.length !== 4) {
-    return apiError("Kode undangan harus 4 karakter.", 400);
+  const code = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+  if (!INVITE_CODE_REGEX.test(code)) {
+    return apiError("Kode undangan tidak valid (4 karakter alfanumerik).", 400);
   }
 
   try {
@@ -43,9 +49,12 @@ export async function POST(request: NextRequest) {
     }
 
     if (league.invite?.hasPassword) {
-      const password = body.password ?? "";
+      const password = typeof body.password === "string" ? body.password.trim() : "";
       if (!password) {
         return apiError("Password liga wajib diisi.", 401);
+      }
+      if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+        return apiError("Password liga salah.", 401);
       }
       const secSnap = await leagueRef.collection("private").doc("security").get();
       const passwordHash = secSnap.data()?.passwordHash as string | null | undefined;

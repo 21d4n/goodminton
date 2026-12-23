@@ -127,13 +127,24 @@ export function computeStandings(
     return ptsB - ptsA;
   }
 
+  // Precompute tie-group sizes on (leaguePoints, won, pointDiff) so pairwise H2H
+  // is only applied when exactly 2 entities are tied (preserves strict weak ordering).
+  const tieCounts = new Map<string, number>();
+  for (const row of standings) {
+    const key = `${row.leaguePoints}|${row.won}|${row.pointDiff}`;
+    tieCounts.set(key, (tieCounts.get(key) ?? 0) + 1);
+  }
+
   standings.sort((a, b) => {
     if (b.leaguePoints !== a.leaguePoints) return b.leaguePoints - a.leaguePoints;
     if (b.won !== a.won) return b.won - a.won;
     if (b.pointDiff !== a.pointDiff) return b.pointDiff - a.pointDiff;
 
-    const h2h = headToHeadDiff(a.participantId, b.participantId);
-    if (h2h !== 0) return h2h;
+    const tieKey = `${a.leaguePoints}|${a.won}|${a.pointDiff}`;
+    if ((tieCounts.get(tieKey) ?? 0) === 2) {
+      const h2h = headToHeadDiff(a.participantId, b.participantId);
+      if (h2h !== 0) return h2h;
+    }
 
     if (a.played !== b.played) return a.played - b.played;
     return a.name.localeCompare(b.name);

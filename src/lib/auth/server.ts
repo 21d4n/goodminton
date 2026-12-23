@@ -7,6 +7,9 @@ export const GUEST_COOKIE_NAME = "goodminton_guest_session";
 export const GUEST_SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 const INVITE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const INVITE_CODE_REGEX = /^[A-HJ-NP-Z2-9]{4}$/;
+export const MIN_PASSWORD_LENGTH = 3;
+export const MAX_PASSWORD_BYTES = 72;
 
 export function sha256(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -53,8 +56,11 @@ export async function verifyHostRequest(
   if (!idToken) return null;
 
   try {
-    const decoded = await getAdminAuth().verifyIdToken(idToken);
+    const decoded = await getAdminAuth().verifyIdToken(idToken, true);
     if (decoded.role === "guest") return null;
+    if (decoded.firebase?.sign_in_provider && decoded.firebase.sign_in_provider !== "google.com") {
+      return null;
+    }
     return {
       role: "host",
       uid: decoded.uid,

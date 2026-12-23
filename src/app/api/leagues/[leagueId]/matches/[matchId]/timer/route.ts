@@ -38,6 +38,9 @@ export async function POST(
       const league = leagueSnap.data()!;
       const match = matchSnap.data()!;
 
+      if (league.status === "completed") {
+        throw new Error("LEAGUE_COMPLETED");
+      }
       if (match.status === "completed" || match.status === "cancelled") {
         throw new Error("MATCH_CLOSED");
       }
@@ -86,6 +89,7 @@ export async function POST(
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+    if (code === "LEAGUE_COMPLETED") return apiError("Liga sudah berakhir.", 409);
     if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
     if (code === "TIMER_DISABLED") {
       return apiError("Timer hanya tersedia untuk Round Robin mode Time Limit.", 400);

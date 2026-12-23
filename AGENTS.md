@@ -41,3 +41,6 @@ Validasi di trust boundary, keamanan & isolasi data antar liga, operasi atomik s
 
 ## Akhir Jawaban
 Tutup setiap jawaban implementasi dengan 1–2 baris singkat: apa yang dilewati/belum dicek, dan risiko yang perlu diketahui user.
+
+## Aturan Git & Commit
+- **Jangan pernah menambahkan trailer `Co-Authored-By:` atau atribusi AI apa pun** pada pesan commit maupun deskripsi PR.

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAdminDb } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import {
   clearGuestCookie,
   GUEST_COOKIE_NAME,
@@ -16,6 +16,7 @@ export async function POST(request: NextRequest) {
       if (snap.exists) {
         await ref.update({ isRevoked: true });
       }
+      await getAdminAuth().revokeRefreshTokens(`guest_${tokenHash.slice(0, 24)}`);
     } catch {
       // Best-effort revoke; still clear cookie below
     }

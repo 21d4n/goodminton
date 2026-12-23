@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { apiError } from "@/lib/auth/server";
+import { apiError, INVITE_CODE_REGEX } from "@/lib/auth/server";
 
 export async function GET(request: NextRequest) {
   const rawCode = request.nextUrl.searchParams.get("code")?.trim().toUpperCase();
-  if (!rawCode || rawCode.length !== 4) {
-    return apiError("Kode undangan harus 4 karakter.", 400);
+  if (!rawCode || !INVITE_CODE_REGEX.test(rawCode)) {
+    return apiError("Kode undangan tidak valid (4 karakter alfanumerik).", 400);
   }
 
   try {

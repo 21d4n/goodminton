@@ -41,6 +41,9 @@ export async function POST(
 
         const league = leagueSnap.data()!;
         const match = matchSnap.data()!;
+        if (league.status === "completed") {
+          throw new Error("LEAGUE_COMPLETED");
+        }
         if (match.status === "completed" || match.status === "cancelled") {
           throw new Error("MATCH_CLOSED");
         }
@@ -85,6 +88,7 @@ export async function POST(
     } catch (err) {
       const code = err instanceof Error ? err.message : "";
       if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+      if (code === "LEAGUE_COMPLETED") return apiError("Liga sudah berakhir.", 409);
       if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
       if (code === "NOT_BO3") return apiError("Pertandingan ini hanya 1 game.", 400);
       if (code === "GAME_NOT_FINISHED") {
@@ -104,30 +108,36 @@ export async function POST(
   }
 
   try {
-    if (delta === 1) {
-      // Atomic increment without read-modify-write overwrite race
-      const snap = await matchRef.get();
-      if (!snap.exists) return apiError("Pertandingan tidak ditemukan.", 404);
-      const status = snap.data()!.status as string;
-      if (status === "completed" || status === "cancelled") {
-        return apiError("Pertandingan sudah selesai atau dibatalkan.", 409);
-      }
-      await matchRef.update({
-        [`liveScore.${side}`]: FieldValue.increment(1),
-        status: "live",
-        updatedAt: Timestamp.now(),
-      });
-      return NextResponse.json({ ok: true });
-    }
-
-    // delta === -1: guard floor at 0 atomically inside transaction
     await db.runTransaction(async (tx) => {
-      const snap = await tx.get(matchRef);
-      if (!snap.exists) throw new Error("NOT_FOUND");
+      const [leagueSnap, snap] = await Promise.all([
+        tx.get(leagueRef),
+        tx.get(matchRef),
+      ]);
+      if (!leagueSnap.exists || !snap.exists) throw new Error("NOT_FOUND");
+      const league = leagueSnap.data()!;
+      if (league.status === "completed") throw new Error("LEAGUE_COMPLETED");
+
       const data = snap.data()!;
       if (data.status === "completed" || data.status === "cancelled") {
         throw new Error("MATCH_CLOSED");
       }
+      const hasParticipants =
+        Array.isArray(data.sideA?.participantIds) &&
+        data.sideA.participantIds.length > 0 &&
+        Array.isArray(data.sideB?.participantIds) &&
+        data.sideB.participantIds.length > 0;
+      if (!hasParticipants) throw new Error("PARTICIPANTS_TBD");
+
+      if (delta === 1) {
+        tx.update(matchRef, {
+          [`liveScore.${side}`]: FieldValue.increment(1),
+          status: "live",
+          updatedAt: Timestamp.now(),
+        });
+        return;
+      }
+
+      // delta === -1: guard floor at 0 atomically inside transaction
       const currentVal = (data.liveScore?.[side] as number) ?? 0;
       if (currentVal <= 0) return;
 
@@ -141,6 +151,10 @@ export async function POST(
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+    if (code === "LEAGUE_COMPLETED") return apiError("Liga sudah berakhir.", 409);
+    if (code === "PARTICIPANTS_TBD") {
+      return apiError("Peserta pertandingan belum lengkap.", 400);
+    }
     if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
     return apiError("Gagal memperbarui skor.", 500);
   }
