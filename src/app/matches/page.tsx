@@ -264,7 +264,7 @@ export default function HostMatchesPage() {
         </header>
 
         {/* Scrollable Date Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 border-b border-white/[0.06]">
+        <div className="-mx-4 px-4 md:-mx-6 md:px-6 flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 border-b border-white/[0.06] scroll-px-4">
           {dateTabs.map((tab) => {
             const active = selectedDate === tab.key;
             return (
