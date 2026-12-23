@@ -1,6 +1,6 @@
 # Goodminton
 
-Aplikasi web pengelolaan kompetisi badminton untuk sirkel dan komunitas kecil. Host dapat membuat liga, mengatur peserta, menghasilkan jadwal pertandingan secara otomatis, mencatat skor secara real-time, dan memantau klasemen otomatis. Guest dapat memantau liga dan membantu mencatat skor tanpa perlu membuat akun.
+Aplikasi web pengelolaan kompetisi badminton. Host dapat membuat liga, mengatur peserta, menghasilkan jadwal pertandingan secara otomatis, mencatat skor secara real-time, dan memantau klasemen otomatis. Guest dapat memantau liga dan membantu mencatat skor tanpa perlu membuat akun.
 
 Website: https://goodminton-id.vercel.app
 
