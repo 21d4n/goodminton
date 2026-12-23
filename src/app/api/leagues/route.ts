@@ -23,6 +23,7 @@ interface CreateLeaguePayload {
   competitionType?: CompetitionType;
   doublesFormat?: DoublesFormat;
   tournamentFormat?: TournamentFormat;
+  legs?: number;
   startDate?: string;
   endDate?: string;
   matchSettings?: MatchSettings;
@@ -68,6 +69,21 @@ export async function POST(request: NextRequest) {
   if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
     return apiError("Tanggal mulai atau berakhir tidak valid.", 400);
   }
+  const minAllowedDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  if (startDate < minAllowedDate) {
+    return apiError("Tanggal mulai tidak boleh sebelum hari ini.", 400);
+  }
+  if (endDate < startDate) {
+    return apiError("Waktu berakhir tidak boleh lebih awal dari waktu mulai.", 400);
+  }
+
+  const rawLegs = body.legs !== undefined ? Math.floor(Number(body.legs)) : 1;
+  const legs =
+    tournamentFormat === "knockout"
+      ? 1
+      : Number.isFinite(rawLegs) && rawLegs >= 1 && rawLegs <= 10
+        ? rawLegs
+        : 1;
 
   let normalizedSettings: MatchSettings;
   try {
@@ -123,6 +139,7 @@ export async function POST(request: NextRequest) {
           competitionType,
           doublesFormat,
           tournamentFormat,
+          legs,
           status: "upcoming",
           startDate: Timestamp.fromDate(startDate),
           endDate: Timestamp.fromDate(endDate),

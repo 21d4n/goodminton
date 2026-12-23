@@ -28,16 +28,19 @@ function makeDoubleSide(p1: Participant, p2: Participant): MatchSide {
 }
 
 /**
- * Round Robin using Circle Method.
- * Handles odd participant count with virtual BYE and varies matchOrder per round.
+ * Round Robin using Circle Method, grouped by Leg.
+ * Each leg contains all N*(N-1)/2 unique pairings with `round = leg`.
  */
 export function generateRoundRobinSchedule(
-  participants: Participant[]
+  participants: Participant[],
+  options?: { legs?: number }
 ): GeneratedMatch[] {
   const active = activeOnly(participants);
   if (active.length < 2) {
     throw new Error("Minimal 2 peserta aktif untuk membuat jadwal Round Robin.");
   }
+
+  const totalLegs = Math.max(1, Math.min(10, Math.floor(options?.legs ?? 1)));
 
   const list: Array<Participant | null> = [...active];
   if (list.length % 2 === 1) {
@@ -45,54 +48,53 @@ export function generateRoundRobinSchedule(
   }
 
   const n = list.length;
-  const totalRounds = n - 1;
+  const internalRounds = n - 1;
   const half = n / 2;
   const matches: GeneratedMatch[] = [];
   let seq = 1;
 
-  const rotating = list.slice(1);
-  const fixed = list[0];
+  for (let leg = 1; leg <= totalLegs; leg++) {
+    const rotating = list.slice(1);
+    const fixed = list[0];
+    const legPairs: Array<[Participant, Participant]> = [];
 
-  for (let round = 1; round <= totalRounds; round++) {
-    const roundPairs: Array<[Participant, Participant]> = [];
+    for (let r = 1; r <= internalRounds; r++) {
+      const roundPairs: Array<[Participant, Participant]> = [];
 
-    const firstOpponent = rotating[0];
-    if (fixed && firstOpponent) {
-      // Alternate home/away sideA vs sideB across rounds
-      roundPairs.push(
-        round % 2 === 1 ? [fixed, firstOpponent] : [firstOpponent, fixed]
-      );
-    }
-
-    for (let i = 1; i < half; i++) {
-      const a = rotating[i];
-      const b = rotating[n - 1 - i];
-      if (a && b) {
-        roundPairs.push((round + i) % 2 === 0 ? [a, b] : [b, a]);
+      const firstOpponent = rotating[0];
+      if (fixed && firstOpponent) {
+        const flip = (r + leg) % 2 === 0;
+        roundPairs.push(flip ? [fixed, firstOpponent] : [firstOpponent, fixed]);
       }
+
+      for (let i = 1; i < half; i++) {
+        const a = rotating[i];
+        const b = rotating[n - 1 - i];
+        if (a && b) {
+          const flip = (r + i + leg) % 2 === 0;
+          roundPairs.push(flip ? [a, b] : [b, a]);
+        }
+      }
+
+      // Rotate display order per internal round for variety
+      const shift = roundPairs.length > 0 ? (r - 1) % roundPairs.length : 0;
+      legPairs.push(...roundPairs.slice(shift), ...roundPairs.slice(0, shift));
+
+      // Circle rotation: move last element to front
+      const last = rotating.pop()!;
+      rotating.unshift(last);
     }
 
-    // Rotate match display order per round so the same player isn't always first
-    const shift = roundPairs.length > 0 ? (round - 1) % roundPairs.length : 0;
-    const orderedPairs = [
-      ...roundPairs.slice(shift),
-      ...roundPairs.slice(0, shift),
-    ];
-
-    orderedPairs.forEach(([a, b], idx) => {
+    legPairs.forEach(([a, b], idx) => {
       matches.push({
         tempId: `rr-${seq++}`,
-        round,
+        round: leg,
         matchOrder: idx + 1,
         sideA: makeSingleSide(a),
         sideB: makeSingleSide(b),
         knockoutMeta: null,
       });
     });
-
-    // Circle rotation: move last element to front
-    const last = rotating.pop()!;
-    rotating.unshift(last);
   }
 
   return matches;
@@ -108,7 +110,7 @@ function pairKey(a: string, b: string): string {
  */
 export function generateRotatingDoublesSchedule(
   participants: Participant[],
-  options?: { rounds?: number }
+  options?: { legs?: number; rounds?: number }
 ): GeneratedMatch[] {
   const active = activeOnly(participants);
   if (active.length < 4) {
@@ -117,8 +119,8 @@ export function generateRotatingDoublesSchedule(
 
   const n = active.length;
   const matchesPerRound = Math.floor(n / 4);
-  const defaultRounds = n === 4 ? 3 : Math.min(Math.max(n, 4), 10);
-  const totalRounds = Math.max(1, options?.rounds ?? defaultRounds);
+  const defaultLegs = n === 4 ? 3 : Math.min(Math.max(n, 4), 10);
+  const totalRounds = Math.max(1, options?.legs ?? options?.rounds ?? defaultLegs);
 
   const playCount = new Map<string, number>(active.map((p) => [p.id, 0]));
   const lastPlayedRound = new Map<string, number>(active.map((p) => [p.id, 0]));

@@ -22,6 +22,14 @@ export async function POST(
   const actor = await verifyLeagueActor(request, leagueId);
   if (!actor) return apiError("Sesi tidak valid atau akses ditolak.", 401);
 
+  let earlyFinish = false;
+  try {
+    const body = (await request.json()) as { earlyFinish?: boolean };
+    earlyFinish = Boolean(body?.earlyFinish);
+  } catch {
+    earlyFinish = false;
+  }
+
   const db = getAdminDb();
   const leagueRef = db.collection("leagues").doc(leagueId);
   const matchRef = leagueRef.collection("matches").doc(matchId);
@@ -71,9 +79,15 @@ export async function POST(
         });
       }
 
-      const winner = evaluateMatchOutcome(finalGames, settings, tournamentFormat);
+      const winner = evaluateMatchOutcome(finalGames, settings, tournamentFormat, {
+        allowEarlyFinish: earlyFinish,
+      });
       if (!winner) {
-        throw new Error("SCORE_INCOMPLETE");
+        throw new Error(
+          tournamentFormat === "knockout" && earlyFinish
+            ? "KNOCKOUT_NO_DRAW"
+            : "SCORE_INCOMPLETE"
+        );
       }
       if (tournamentFormat === "knockout" && winner === "draw") {
         throw new Error("KNOCKOUT_NO_DRAW");
@@ -180,7 +194,10 @@ export async function POST(
       );
     }
     if (code === "KNOCKOUT_NO_DRAW") {
-      return apiError("Pertandingan Knockout tidak dapat berakhir seri.", 400);
+      return apiError(
+        "Pertandingan Knockout harus memiliki satu pemenang sebelum diakhiri.",
+        400
+      );
     }
     return apiError("Gagal menyimpan hasil pertandingan.", 500);
   }

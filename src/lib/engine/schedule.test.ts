@@ -31,13 +31,14 @@ describe("generateRoundRobinSchedule (Circle Method)", () => {
     expect(pairs.size).toBe(6);
   });
 
-  it("handles odd participants with byes and N*(N-1)/2 unique pairings", () => {
+  it("handles odd participants with byes and N*(N-1)/2 unique pairings grouped in Leg 1", () => {
     const participants = makeParticipants(5);
     const matches = generateRoundRobinSchedule(participants);
     expect(matches).toHaveLength(10);
 
-    const rounds = new Set(matches.map((m) => m.round));
-    expect(rounds.size).toBe(5);
+    const legs = new Set(matches.map((m) => m.round));
+    expect(legs.size).toBe(1);
+    expect(legs.has(1)).toBe(true);
 
     // Every player plays 4 times
     const counts = new Map<string, number>();
@@ -49,6 +50,14 @@ describe("generateRoundRobinSchedule (Circle Method)", () => {
     for (const p of participants) {
       expect(counts.get(p.id)).toBe(4);
     }
+  });
+
+  it("generates multiple legs correctly (3 participants x 2 legs = 6 matches)", () => {
+    const participants = makeParticipants(3);
+    const matches = generateRoundRobinSchedule(participants, { legs: 2 });
+    expect(matches).toHaveLength(6);
+    expect(matches.filter((m) => m.round === 1)).toHaveLength(3);
+    expect(matches.filter((m) => m.round === 2)).toHaveLength(3);
   });
 
   it("throws when fewer than 2 active participants", () => {

@@ -5,6 +5,21 @@ import type {
   TournamentFormat,
 } from "@/types/firestore";
 
+export function getBestOf(settings: MatchSettings): number {
+  if (
+    typeof settings.bestOf === "number" &&
+    Number.isFinite(settings.bestOf) &&
+    settings.bestOf >= 1
+  ) {
+    return Math.floor(settings.bestOf);
+  }
+  return settings.gameFormat === "best_of_3" ? 3 : 1;
+}
+
+export function getWinsNeeded(settings: MatchSettings): number {
+  return Math.ceil(getBestOf(settings) / 2);
+}
+
 export function validateMatchSettings(
   input: MatchSettings,
   tournamentFormat: TournamentFormat
@@ -20,13 +35,35 @@ export function validateMatchSettings(
     if (!Number.isFinite(maxDeuceScore) || maxDeuceScore <= targetScore) {
       throw new Error("Batas maksimal deuce harus lebih besar dari target skor.");
     }
+    if (maxDeuceScore > 99) {
+      throw new Error("Batas maksimal deuce maksimal 99.");
+    }
   } else {
     maxDeuceScore = targetScore;
   }
 
+  const rawBestOf =
+    input.bestOf !== undefined
+      ? Math.floor(input.bestOf)
+      : input.gameFormat === "best_of_3"
+        ? 3
+        : 1;
+
+  if (
+    !Number.isFinite(rawBestOf) ||
+    rawBestOf < 1 ||
+    rawBestOf > 9 ||
+    rawBestOf % 2 === 0
+  ) {
+    throw new Error("Jumlah round harus angka ganjil antara 1 hingga 9.");
+  }
+
+  const normalizedFormat = rawBestOf > 1 ? "best_of_3" : "single_game";
+
   if (tournamentFormat === "knockout") {
     return {
-      gameFormat: input.gameFormat === "best_of_3" ? "best_of_3" : "single_game",
+      gameFormat: normalizedFormat,
+      bestOf: rawBestOf,
       targetScore,
       deuceEnabled,
       maxDeuceScore,
@@ -35,14 +72,18 @@ export function validateMatchSettings(
     };
   }
 
-  const roundRobinMode = input.roundRobinMode === "time_limit" ? "time_limit" : "normal";
+  const roundRobinMode =
+    input.roundRobinMode === "time_limit" ? "time_limit" : "normal";
   if (roundRobinMode === "time_limit") {
-    const timeLimitSeconds = input.timeLimitSeconds ? Math.floor(input.timeLimitSeconds) : 0;
+    const timeLimitSeconds = input.timeLimitSeconds
+      ? Math.floor(input.timeLimitSeconds)
+      : 0;
     if (timeLimitSeconds <= 0) {
       throw new Error("Durasi time limit harus lebih dari 0 detik.");
     }
     return {
       gameFormat: "single_game",
+      bestOf: 1,
       targetScore,
       deuceEnabled,
       maxDeuceScore,
@@ -52,7 +93,8 @@ export function validateMatchSettings(
   }
 
   return {
-    gameFormat: input.gameFormat === "best_of_3" ? "best_of_3" : "single_game",
+    gameFormat: normalizedFormat,
+    bestOf: rawBestOf,
     targetScore,
     deuceEnabled,
     maxDeuceScore,
@@ -116,18 +158,51 @@ export function isGamePoint(
 export function evaluateMatchOutcome(
   games: GameScore[],
   settings: MatchSettings,
-  tournamentFormat: TournamentFormat
+  tournamentFormat: TournamentFormat,
+  options?: { allowEarlyFinish?: boolean }
 ): MatchWinner {
   if (games.length === 0) return null;
 
-  if (tournamentFormat === "round_robin" && settings.roundRobinMode === "time_limit") {
+  if (
+    tournamentFormat === "round_robin" &&
+    settings.roundRobinMode === "time_limit"
+  ) {
     const g = games[0];
     if (g.sideA > g.sideB) return "sideA";
     if (g.sideB > g.sideA) return "sideB";
     return "draw";
   }
 
-  if (settings.gameFormat === "single_game") {
+  const bestOf = getBestOf(settings);
+  const winsNeeded = getWinsNeeded(settings);
+
+  if (options?.allowEarlyFinish) {
+    let winsA = 0;
+    let winsB = 0;
+    let totalA = 0;
+    let totalB = 0;
+    for (const g of games) {
+      totalA += g.sideA;
+      totalB += g.sideB;
+      const w = evaluateGameWinner(g.sideA, g.sideB, settings);
+      if (w === "sideA") winsA += 1;
+      else if (w === "sideB") winsB += 1;
+    }
+
+    if (winsA > winsB) return "sideA";
+    if (winsB > winsA) return "sideB";
+
+    const last = games[games.length - 1];
+    if (last.sideA > last.sideB) return "sideA";
+    if (last.sideB > last.sideA) return "sideB";
+
+    if (totalA > totalB) return "sideA";
+    if (totalB > totalA) return "sideB";
+
+    return tournamentFormat === "knockout" ? null : "draw";
+  }
+
+  if (bestOf === 1) {
     const g = games[0];
     return evaluateGameWinner(g.sideA, g.sideB, settings);
   }
@@ -140,7 +215,7 @@ export function evaluateMatchOutcome(
     else if (w === "sideB") winsB += 1;
   }
 
-  if (winsA >= 2) return "sideA";
-  if (winsB >= 2) return "sideB";
+  if (winsA >= winsNeeded) return "sideA";
+  if (winsB >= winsNeeded) return "sideB";
   return null;
 }

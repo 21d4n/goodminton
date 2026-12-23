@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiError, verifyLeagueHost } from "@/lib/auth/server";
-import { evaluateMatchOutcome } from "@/lib/engine/scoring";
+import { evaluateMatchOutcome, getBestOf } from "@/lib/engine/scoring";
 import {
   docToMatch,
   docToParticipant,
@@ -162,14 +162,11 @@ export async function PATCH(
         throw new Error("INVALID_GAMES");
       }
 
-      const isSingle =
-        settings.gameFormat === "single_game" ||
-        (tournamentFormat === "round_robin" &&
-          settings.roundRobinMode === "time_limit");
-      if (isSingle && body.games.length !== 1) {
-        throw new Error("INVALID_GAMES");
-      }
-      if (!isSingle && (body.games.length < 2 || body.games.length > 3)) {
+      const isTimeLimit =
+        tournamentFormat === "round_robin" &&
+        settings.roundRobinMode === "time_limit";
+      const maxGames = isTimeLimit ? 1 : getBestOf(settings);
+      if (body.games.length < 1 || body.games.length > maxGames) {
         throw new Error("INVALID_GAMES");
       }
 
@@ -193,8 +190,17 @@ export async function PATCH(
         };
       });
 
-      const winner = evaluateMatchOutcome(sanitizedGames, settings, tournamentFormat);
-      if (!winner) throw new Error("SCORE_INCOMPLETE");
+      const winner = evaluateMatchOutcome(
+        sanitizedGames,
+        settings,
+        tournamentFormat,
+        { allowEarlyFinish: true }
+      );
+      if (!winner) {
+        throw new Error(
+          tournamentFormat === "knockout" ? "KNOCKOUT_NO_DRAW" : "SCORE_INCOMPLETE"
+        );
+      }
       if (tournamentFormat === "knockout" && winner === "draw") {
         throw new Error("KNOCKOUT_NO_DRAW");
       }
