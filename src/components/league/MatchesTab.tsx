@@ -9,6 +9,7 @@ import {
   SegmentedControl,
 } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api-client";
+import { getBestOf } from "@/lib/engine/scoring";
 import type { GameScore, League, Match } from "@/types/firestore";
 
 function getRoundLabel(
@@ -16,7 +17,7 @@ function getRoundLabel(
   totalRounds: number,
   isKnockout: boolean
 ): string {
-  if (!isKnockout) return `Ronde ${round}`;
+  if (!isKnockout) return `Leg ${round}`;
   const remaining = totalRounds - round;
   if (remaining === 0) return "Final & Juara 3";
   if (remaining === 1) return "Semifinal";
@@ -39,8 +40,9 @@ export function MatchesTab({
 }) {
   const router = useRouter();
   const isKnockout = league.tournamentFormat === "knockout";
+  const bestOf = getBestOf(league.matchSettings);
+  const leagueCompleted = league.status === "completed";
 
-  const [liveOnly, setLiveOnly] = useState(false);
   const [selectedRound, setSelectedRound] = useState<number | "all">("all");
   const [collapsedRounds, setCollapsedRounds] = useState<Set<number>>(new Set());
   const [knockoutView, setKnockoutView] = useState<"list" | "bracket">("list");
@@ -68,14 +70,12 @@ export function MatchesTab({
     let list = matches;
     if (historyOnly) {
       list = list.filter((m) => m.status === "completed");
-    } else if (liveOnly) {
-      list = list.filter((m) => m.status === "live");
     }
     if (selectedRound !== "all") {
       list = list.filter((m) => m.round === selectedRound);
     }
     return list;
-  }, [matches, historyOnly, liveOnly, selectedRound]);
+  }, [matches, historyOnly, selectedRound]);
 
   const rounds = useMemo(() => {
     const set = new Set(matches.map((m) => m.round));
@@ -83,7 +83,6 @@ export function MatchesTab({
   }, [matches]);
 
   const totalRounds = rounds.length > 0 ? Math.max(...rounds) : 1;
-  const hasLive = matches.some((m) => m.status === "live");
 
   const grouped = useMemo(() => {
     const map = new Map<number, Match[]>();
@@ -115,8 +114,15 @@ export function MatchesTab({
     }
   }
 
+  function isMatchCancelled(match: Match): boolean {
+    return (
+      match.status === "cancelled" ||
+      (leagueCompleted && match.status !== "completed")
+    );
+  }
+
   function handleRowClick(match: Match) {
-    if (match.status === "cancelled") return;
+    if (isMatchCancelled(match)) return;
     if (match.status === "completed") {
       setSelectedMatch(match);
       setEditMode(false);
@@ -181,40 +187,19 @@ export function MatchesTab({
 
   return (
     <div className="space-y-4">
-      {/* Top Filter Bar */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
-          {!historyOnly && (
-            <button
-              type="button"
-              onClick={() => setLiveOnly((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                liveOnly
-                  ? "bg-[#2E2E30] border-white/25 text-white"
-                  : "bg-[#18181A] border-white/[0.12] text-zinc-300 hover:text-white"
-              }`}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  hasLive ? "bg-[#EF4444] animate-pulse" : "bg-zinc-500"
-                }`}
-              />
-              <span>Live</span>
-            </button>
-          )}
-
-          {isKnockout && !historyOnly && (
-            <SegmentedControl
-              value={knockoutView}
-              onChange={setKnockoutView}
-              options={[
-                { value: "list", label: "Daftar" },
-                { value: "bracket", label: "Bagan" },
-              ]}
-            />
-          )}
+      {/* Top Filter Bar (Knockout view toggle only) */}
+      {isKnockout && !historyOnly && (
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <SegmentedControl
+            value={knockoutView}
+            onChange={setKnockoutView}
+            options={[
+              { value: "list", label: "Daftar" },
+              { value: "bracket", label: "Bagan" },
+            ]}
+          />
         </div>
-      </div>
+      )}
 
       {/* Horizontal Round Strip */}
       {rounds.length > 0 && knockoutView === "list" && (
@@ -366,7 +351,8 @@ export function MatchesTab({
                 {!collapsed && (
                   <div className="divide-y divide-white/[0.06]">
                     {list.map((m) => {
-                      const bo3Summary =
+                      const cancelled = isMatchCancelled(m);
+                      const boSummary =
                         m.status === "completed" && m.games.length > 1
                           ? m.games.map((g) => `${g.sideA}-${g.sideB}`).join(", ")
                           : null;
@@ -384,8 +370,8 @@ export function MatchesTab({
                           key={m.id}
                           onClick={() => handleRowClick(m)}
                           className={`min-h-[68px] px-3.5 py-3 flex items-center gap-2 transition relative ${
-                            m.status === "cancelled"
-                              ? "opacity-45 cursor-default"
+                            cancelled
+                              ? "opacity-50 cursor-default"
                               : "hover:bg-white/[0.03] active:bg-white/[0.05] cursor-pointer"
                           }`}
                         >
@@ -393,9 +379,11 @@ export function MatchesTab({
                           <div className="flex-1 flex items-center justify-end gap-2 text-right min-w-0">
                             <span
                               className={`text-[14px] truncate ${
-                                m.status === "completed" && m.winner === "sideB"
-                                  ? "text-zinc-400 font-normal"
-                                  : "text-white font-medium"
+                                cancelled
+                                  ? "text-zinc-500 line-through"
+                                  : m.status === "completed" && m.winner === "sideB"
+                                    ? "text-zinc-400 font-normal"
+                                    : "text-white font-medium"
                               }`}
                             >
                               {m.sideA.displayName}
@@ -404,38 +392,35 @@ export function MatchesTab({
                           </div>
 
                           {/* Center Score / Status */}
-                          <div className="w-[78px] shrink-0 flex flex-col items-center justify-center text-center">
-                            {m.status === "scheduled" && (
-                              <span className="text-xs font-medium text-zinc-400 tabular-nums">
-                                #{m.matchOrder}
+                          <div className="w-[84px] shrink-0 flex flex-col items-center justify-center text-center">
+                            {cancelled ? (
+                              <span className="text-[11px] font-medium text-zinc-500">
+                                Dibatalkan
                               </span>
-                            )}
-                            {m.status === "live" && (
+                            ) : m.status === "scheduled" ? (
+                              <span className="text-xs font-semibold text-zinc-400">
+                                vs
+                              </span>
+                            ) : m.status === "live" ? (
                               <>
                                 <span className="text-[15px] font-bold text-[#5CD669] tabular-nums">
                                   {m.liveScore.sideA} - {m.liveScore.sideB}
                                 </span>
                                 <span className="text-[10px] font-bold text-[#EF4444] tracking-wide">
-                                  • LIVE
+                                  LIVE
                                 </span>
                               </>
-                            )}
-                            {m.status === "completed" && (
+                            ) : (
                               <>
                                 <span className="text-[15px] font-bold text-white tabular-nums">
                                   {sideAWins} - {sideBWins}
                                 </span>
-                                {bo3Summary && (
+                                {boSummary && (
                                   <span className="text-[10px] text-zinc-400 tabular-nums">
-                                    {bo3Summary}
+                                    {boSummary}
                                   </span>
                                 )}
                               </>
-                            )}
-                            {m.status === "cancelled" && (
-                              <span className="text-xs text-zinc-500 line-through">
-                                Batal
-                              </span>
                             )}
                           </div>
 
@@ -444,9 +429,11 @@ export function MatchesTab({
                             <AvatarBadge name={m.sideB.displayName} size="sm" />
                             <span
                               className={`text-[14px] truncate ${
-                                m.status === "completed" && m.winner === "sideA"
-                                  ? "text-zinc-400 font-normal"
-                                  : "text-white font-medium"
+                                cancelled
+                                  ? "text-zinc-500 line-through"
+                                  : m.status === "completed" && m.winner === "sideA"
+                                    ? "text-zinc-400 font-normal"
+                                    : "text-white font-medium"
                               }`}
                             >
                               {m.sideB.displayName}
@@ -458,9 +445,7 @@ export function MatchesTab({
                             {m.knockoutMeta?.isThirdPlaceMatch && (
                               <span className="text-[#F59E0B]">Juara 3</span>
                             )}
-                            {league.matchSettings.gameFormat === "best_of_3" && (
-                              <span>BO3</span>
-                            )}
+                            {bestOf > 1 && <span>BO{bestOf}</span>}
                             {league.matchSettings.roundRobinMode ===
                               "time_limit" && (
                               <span className="inline-flex items-center gap-0.5">
@@ -540,7 +525,7 @@ export function MatchesTab({
                     className="flex items-center justify-between gap-2 rounded-2xl bg-[#1A1A1C] px-3.5 py-2.5"
                   >
                     <span className="text-xs font-medium text-zinc-400">
-                      Game {idx + 1}
+                      Round {idx + 1}
                     </span>
                     <div className="flex items-center gap-2">
                       <input
@@ -577,25 +562,24 @@ export function MatchesTab({
                     </div>
                   </div>
                 ))}
-                {league.matchSettings.gameFormat === "best_of_3" &&
-                  editGames.length < 3 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditGames([
-                          ...editGames,
-                          {
-                            gameNumber: editGames.length + 1,
-                            sideA: 0,
-                            sideB: 0,
-                          },
-                        ])
-                      }
-                      className="text-xs font-medium text-[#5CD669] cursor-pointer"
-                    >
-                      + Tambah Game {editGames.length + 1}
-                    </button>
-                  )}
+                {bestOf > 1 && editGames.length < bestOf && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditGames([
+                        ...editGames,
+                        {
+                          gameNumber: editGames.length + 1,
+                          sideA: 0,
+                          sideB: 0,
+                        },
+                      ])
+                    }
+                    className="text-xs font-medium text-[#5CD669] cursor-pointer"
+                  >
+                    + Tambah Round {editGames.length + 1}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="rounded-2xl bg-[#1A1A1C] p-4 space-y-2">
@@ -604,7 +588,7 @@ export function MatchesTab({
                     key={g.gameNumber}
                     className="flex items-center justify-between text-sm"
                   >
-                    <span className="text-zinc-400">Game {g.gameNumber}</span>
+                    <span className="text-zinc-400">Round {g.gameNumber}</span>
                     <span className="font-bold tabular-nums text-white">
                       {g.sideA} - {g.sideB}
                     </span>

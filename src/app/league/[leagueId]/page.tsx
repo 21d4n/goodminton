@@ -20,6 +20,7 @@ import {
   formatCompetitionShort,
   formatTournamentLabel,
 } from "@/lib/constants";
+import { getBestOf } from "@/lib/engine/scoring";
 
 type LeagueTab =
   | "standings"
@@ -310,13 +311,21 @@ export default function LeagueDetailPage() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-zinc-400">Game</span>
+                <span className="text-zinc-400">Round</span>
                 <span className="text-white font-medium">
-                  {league.matchSettings.gameFormat === "best_of_3"
-                    ? "Best of 3"
-                    : "1 Game"}
+                  {getBestOf(league.matchSettings) > 1
+                    ? `Best of ${getBestOf(league.matchSettings)}`
+                    : "1 Round"}
                 </span>
               </div>
+              {isRoundRobin && (
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">Jumlah Leg</span>
+                  <span className="text-white font-medium tabular-nums">
+                    {league.legs ?? 1} Leg
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-zinc-400">Target Skor</span>
                 <span className="text-white font-medium tabular-nums">
