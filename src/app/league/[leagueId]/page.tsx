@@ -36,8 +36,7 @@ export default function LeagueDetailPage() {
   const { league, participants, matches, isHost, loading, error } =
     useLeagueData(leagueId);
 
-  const [activeTab, setActiveTab] = useState<LeagueTab>("schedule");
-  const [tabInitialized, setTabInitialized] = useState(false);
+  const [activeTab, setActiveTab] = useState<LeagueTab>("info");
   const [menuOpen, setMenuOpen] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -59,16 +58,6 @@ export default function LeagueDetailPage() {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
-
-  // Set default tab once league loads: Klasemen for Round Robin, Jadwal for Knockout
-  useEffect(() => {
-    if (league && !tabInitialized) {
-      setActiveTab(
-        league.tournamentFormat === "round_robin" ? "standings" : "schedule"
-      );
-      setTabInitialized(true);
-    }
-  }, [league, tabInitialized]);
 
   async function copyInvite() {
     if (!league) return;
@@ -117,9 +106,9 @@ export default function LeagueDetailPage() {
   const isRoundRobin = league.tournamentFormat === "round_robin";
 
   const tabs: Array<{ key: LeagueTab; label: string }> = [
+    { key: "info", label: "Info" },
     ...(isRoundRobin ? [{ key: "standings" as const, label: "Klasemen" }] : []),
     { key: "schedule", label: isRoundRobin ? "Jadwal" : "Bracket" },
-    { key: "info", label: "Info" },
     ...(isHost
       ? [
           { key: "participants" as const, label: "Peserta" },
