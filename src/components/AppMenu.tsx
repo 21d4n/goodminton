@@ -1,41 +1,37 @@
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   BookOpen,
   History,
   Info,
-  KeyRound,
   LogOut,
-  Settings,
+  Plus,
   Sparkles,
-  Users,
+  Trophy,
 } from "lucide-react";
 import { BWF_RULES_URL } from "@/lib/constants";
 
-export function ExpandedMenu({
+export function AppMenu({
   open,
   isHost,
   userName,
+  leagueId,
   onClose,
-  onNavigateTab,
-  onOpenPrompts,
-  onOpenHistory,
   onOpenInfo,
-  onCopyInvite,
   onLogout,
 }: {
   open: boolean;
   isHost: boolean;
   userName: string;
+  leagueId?: string;
   onClose: () => void;
-  onNavigateTab: (tab: "participants" | "settings") => void;
-  onOpenPrompts: () => void;
-  onOpenHistory: () => void;
-  onOpenInfo: () => void;
-  onCopyInvite: () => void;
+  onOpenInfo?: () => void;
   onLogout: () => void;
 }) {
+  const router = useRouter();
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -49,20 +45,20 @@ export function ExpandedMenu({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-start justify-center sm:justify-end p-4"
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm mt-12 rounded-[28px] bg-[#0E0E10] border border-white/[0.10] p-4 shadow-2xl shadow-black/90"
+        className="w-full max-w-sm rounded-[28px] bg-[#0E0E10] border border-white/[0.12] p-4 shadow-2xl shadow-black/80"
       >
         <div className="flex items-center justify-between px-1 pb-4">
           <h2 className="text-2xl font-bold text-white">Menu</h2>
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-zinc-400">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs text-zinc-400 truncate max-w-[140px]">
               {isHost ? userName || "Host" : "Guest"}
             </span>
-            <div className="w-10 h-10 rounded-xl bg-[#242426] border border-white/15 flex items-center justify-center text-sm font-bold text-white">
+            <div className="w-10 h-10 rounded-xl bg-[#242426] border border-white/15 flex items-center justify-center text-sm font-bold text-white shrink-0">
               {isHost ? (userName?.[0] ?? "H").toUpperCase() : "G"}
             </div>
           </div>
@@ -75,15 +71,13 @@ export function ExpandedMenu({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onOpenPrompts();
+                  router.push("/leagues/new");
                 }}
                 className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
               >
-                <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#5CD669] to-[#3B82F6] flex items-center justify-center text-black">
-                  <Sparkles className="w-5 h-5" />
-                </span>
+                <Plus className="w-7 h-7 text-[#5CD669]" />
                 <span className="text-[12px] font-medium text-zinc-200">
-                  AI Prompt
+                  Buat Liga
                 </span>
               </button>
 
@@ -91,13 +85,13 @@ export function ExpandedMenu({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onNavigateTab("participants");
+                  router.push("/dashboard");
                 }}
                 className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
               >
-                <Users className="w-7 h-7 text-white" />
+                <Trophy className="w-7 h-7 text-white" />
                 <span className="text-[12px] font-medium text-zinc-200">
-                  Peserta
+                  Liga
                 </span>
               </button>
 
@@ -105,15 +99,33 @@ export function ExpandedMenu({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onCopyInvite();
+                  router.push("/history");
                 }}
                 className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
               >
-                <KeyRound className="w-7 h-7 text-white" />
+                <History className="w-7 h-7 text-white" />
                 <span className="text-[12px] font-medium text-zinc-200">
-                  Undangan
+                  Riwayat
                 </span>
               </button>
+
+              {leagueId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    router.push(`/league/${leagueId}/prompts`);
+                  }}
+                  className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#5CD669] to-[#3B82F6] flex items-center justify-center text-black">
+                    <Sparkles className="w-4 h-4" />
+                  </span>
+                  <span className="text-[12px] font-medium text-zinc-200">
+                    AI Prompt
+                  </span>
+                </button>
+              )}
 
               <a
                 href={BWF_RULES_URL}
@@ -132,45 +144,33 @@ export function ExpandedMenu({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onOpenHistory();
+                  onLogout();
                 }}
                 className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
               >
-                <History className="w-7 h-7 text-white" />
-                <span className="text-[12px] font-medium text-zinc-200">
-                  Riwayat Liga
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onNavigateTab("settings");
-                }}
-                className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-              >
-                <Settings className="w-7 h-7 text-white" />
-                <span className="text-[12px] font-medium text-zinc-200">
-                  Pengaturan
+                <LogOut className="w-7 h-7 text-red-400" />
+                <span className="text-[12px] font-medium text-red-400">
+                  Logout
                 </span>
               </button>
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-x-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenInfo();
-                }}
-                className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
-              >
-                <Info className="w-7 h-7 text-white" />
-                <span className="text-[12px] font-medium text-zinc-200">
-                  Info Liga
-                </span>
-              </button>
+              {onOpenInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenInfo();
+                  }}
+                  className="flex flex-col items-center gap-2 text-center active:scale-95 transition cursor-pointer"
+                >
+                  <Info className="w-7 h-7 text-white" />
+                  <span className="text-[12px] font-medium text-zinc-200">
+                    Info Liga
+                  </span>
+                </button>
+              )}
 
               <a
                 href={BWF_RULES_URL}

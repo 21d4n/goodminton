@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
-  Calendar,
   ChevronLeft,
-  Clock,
   Menu,
   Share2,
   Trophy,
-  Users,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useLeagueData } from "@/hooks/useLeagueData";
@@ -17,12 +14,8 @@ import { StandingsTab } from "@/components/league/StandingsTab";
 import { MatchesTab } from "@/components/league/MatchesTab";
 import { ParticipantsTab } from "@/components/league/ParticipantsTab";
 import { SettingsTab } from "@/components/league/SettingsTab";
-import { ExpandedMenu } from "@/components/league/ExpandedMenu";
-import {
-  FloatingBottomNav,
-  StatusChip,
-  ToastPill,
-} from "@/components/ui/Primitives";
+import { AppMenu } from "@/components/AppMenu";
+import { ToastPill } from "@/components/ui/Primitives";
 import {
   formatCompetitionShort,
   formatTournamentLabel,
@@ -38,7 +31,7 @@ type LeagueTab =
 export default function LeagueDetailPage() {
   const params = useParams<{ leagueId: string }>();
   const router = useRouter();
-  const { user, logoutGuest } = useAuth();
+  const { user, logoutHost, logoutGuest } = useAuth();
   const leagueId = params.leagueId;
 
   const { league, participants, matches, isHost, loading, error } =
@@ -138,23 +131,20 @@ export default function LeagueDetailPage() {
   ];
 
   return (
-    <main className="min-h-screen bg-black text-white pb-28">
+    <main className="min-h-screen bg-black text-white pb-12">
       {/* Header Area */}
       <header className="bg-[#121214] border-b border-white/[0.06]">
         <div className="max-w-4xl mx-auto px-4 md:px-6 pt-3">
           {/* Top Control Bar */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label="Kembali"
-                onClick={() => router.push(isHost ? "/dashboard" : "/")}
-                className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <StatusChip status={league.status} />
-            </div>
+            <button
+              type="button"
+              aria-label="Kembali"
+              onClick={() => router.push(isHost ? "/dashboard" : "/")}
+              className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
 
             <div className="flex items-center gap-2">
               {/* Grouped Control Pill */}
@@ -274,66 +264,20 @@ export default function LeagueDetailPage() {
         )}
       </div>
 
-      {/* Floating Bottom Navigation */}
-      <FloatingBottomNav
-        items={[
-          ...(isRoundRobin
-            ? [
-                {
-                  key: "standings",
-                  label: "Klasemen",
-                  icon: <Trophy className="w-5 h-5" />,
-                  active: activeTab === "standings",
-                  onClick: () => setActiveTab("standings"),
-                },
-              ]
-            : []),
-          {
-            key: "schedule",
-            label: isRoundRobin ? "Jadwal" : "Bracket",
-            icon: <Calendar className="w-5 h-5" />,
-            active: activeTab === "schedule",
-            onClick: () => setActiveTab("schedule"),
-          },
-          {
-            key: "history",
-            label: "Riwayat",
-            icon: <Clock className="w-5 h-5" />,
-            active: activeTab === "history",
-            onClick: () => setActiveTab("history"),
-          },
-          ...(isHost
-            ? [
-                {
-                  key: "participants",
-                  label: "Peserta",
-                  icon: <Users className="w-5 h-5" />,
-                  active: activeTab === "participants",
-                  onClick: () => setActiveTab("participants"),
-                },
-              ]
-            : []),
-        ]}
-        actionButton={{
-          label: "Salin Tautan Undangan",
-          icon: <Share2 className="w-5 h-5" />,
-          onClick: copyInvite,
-        }}
-      />
-
-      {/* Expanded Hamburger Menu */}
-      <ExpandedMenu
+      {/* Hamburger Menu */}
+      <AppMenu
         open={menuOpen}
         isHost={isHost}
         userName={user?.displayName || user?.email || ""}
+        leagueId={league.id}
         onClose={() => setMenuOpen(false)}
-        onNavigateTab={(tab) => setActiveTab(tab)}
-        onOpenPrompts={() => router.push(`/league/${league.id}/prompts`)}
-        onOpenHistory={() => router.push("/history")}
         onOpenInfo={() => setInfoOpen(true)}
-        onCopyInvite={copyInvite}
         onLogout={async () => {
-          await logoutGuest();
+          if (isHost) {
+            await logoutHost();
+          } else {
+            await logoutGuest();
+          }
           router.replace("/");
         }}
       />
@@ -341,7 +285,7 @@ export default function LeagueDetailPage() {
       {/* Guest Info Liga Sheet */}
       {infoOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4"
           onClick={() => setInfoOpen(false)}
         >
           <div

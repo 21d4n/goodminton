@@ -10,19 +10,15 @@ import {
   where,
 } from "firebase/firestore";
 import {
-  Clock,
-  LogOut,
-  Plus,
+  Menu,
   Search,
   Trophy,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { AppMenu } from "@/components/AppMenu";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { toIsoString } from "@/lib/firebase/serialize";
-import {
-  FloatingBottomNav,
-  StatusChip,
-} from "@/components/ui/Primitives";
+import { StatusChip } from "@/components/ui/Primitives";
 import {
   formatCompetitionShort,
   formatTournamentLabel,
@@ -35,6 +31,7 @@ export default function DashboardPage() {
   const [leagues, setLeagues] = useState<League[]>([]);
   const [fetching, setFetching] = useState(true);
   const [search, setSearch] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -113,7 +110,7 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white pb-28">
+    <main className="min-h-screen bg-black text-white pb-12">
       <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-6">
         {/* Header */}
         <header className="flex items-center justify-between gap-3">
@@ -122,14 +119,11 @@ export default function DashboardPage() {
           </h1>
           <button
             type="button"
-            onClick={async () => {
-              await logoutHost();
-              router.replace("/");
-            }}
-            aria-label="Keluar"
-            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-zinc-300 hover:text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Buka Menu"
+            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <Menu className="w-5 h-5" />
           </button>
         </header>
 
@@ -149,13 +143,15 @@ export default function DashboardPage() {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-white">Aktif & Mendatang</h2>
-            <button
-              type="button"
-              onClick={() => router.push("/leagues/new")}
-              className="text-sm font-medium text-[#5CD669] hover:opacity-80 transition cursor-pointer"
-            >
-              + Buat Liga
-            </button>
+            {activeLeagues.length > 0 && (
+              <button
+                type="button"
+                onClick={() => router.push("/leagues/new")}
+                className="text-sm font-medium text-[#5CD669] hover:opacity-80 transition cursor-pointer"
+              >
+                + Buat Liga
+              </button>
+            )}
           </div>
 
           {fetching ? (
@@ -258,27 +254,14 @@ export default function DashboardPage() {
         )}
       </div>
 
-      <FloatingBottomNav
-        items={[
-          {
-            key: "leagues",
-            label: "Liga",
-            icon: <Trophy className="w-5 h-5" />,
-            active: true,
-            onClick: () => router.push("/dashboard"),
-          },
-          {
-            key: "history",
-            label: "Riwayat",
-            icon: <Clock className="w-5 h-5" />,
-            active: false,
-            onClick: () => router.push("/history"),
-          },
-        ]}
-        actionButton={{
-          label: "Buat Liga Baru",
-          icon: <Plus className="w-6 h-6" />,
-          onClick: () => router.push("/leagues/new"),
+      <AppMenu
+        open={menuOpen}
+        isHost
+        userName={user.displayName || user.email || ""}
+        onClose={() => setMenuOpen(false)}
+        onLogout={async () => {
+          await logoutHost();
+          router.replace("/");
         }}
       />
     </main>
