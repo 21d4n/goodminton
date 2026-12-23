@@ -9,11 +9,7 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import {
-  Menu,
-  Search,
-  Trophy,
-} from "lucide-react";
+import { ChevronDown, Menu, Plus, Search, Trophy } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { AppMenu } from "@/components/AppMenu";
 import { getFirebaseDb } from "@/lib/firebase/client";
@@ -23,7 +19,9 @@ import {
   formatCompetitionShort,
   formatTournamentLabel,
 } from "@/lib/constants";
-import type { League } from "@/types/firestore";
+import type { League, LeagueStatus } from "@/types/firestore";
+
+type StatusFilter = "all" | LeagueStatus;
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -31,6 +29,7 @@ export default function DashboardPage() {
   const [leagues, setLeagues] = useState<League[]>([]);
   const [fetching, setFetching] = useState(true);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -61,6 +60,7 @@ export default function DashboardPage() {
             competitionType: data.competitionType,
             doublesFormat: data.doublesFormat ?? null,
             tournamentFormat: data.tournamentFormat,
+            legs: typeof data.legs === "number" ? data.legs : 1,
             status: data.status,
             startDate: toIsoString(data.startDate),
             endDate: toIsoString(data.endDate),
@@ -82,18 +82,19 @@ export default function DashboardPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return leagues;
-    return leagues.filter(
-      (l) =>
+    return leagues.filter((l) => {
+      if (statusFilter !== "all" && l.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
         l.name.toLowerCase().includes(q) ||
         l.location.toLowerCase().includes(q) ||
         l.invite.code.toLowerCase().includes(q)
-    );
-  }, [leagues, search]);
+      );
+    });
+  }, [leagues, search, statusFilter]);
 
-  const activeLeagues = filtered.filter(
-    (l) => l.status === "active" || l.status === "upcoming"
-  );
+  const activeLeagues = filtered.filter((l) => l.status === "active");
+  const upcomingLeagues = filtered.filter((l) => l.status === "upcoming");
   const completedLeagues = filtered.filter((l) => l.status === "completed");
 
   if (loading || !user || role !== "host") {
@@ -109,148 +110,163 @@ export default function DashboardPage() {
     );
   }
 
+  function renderLeagueCard(league: League, mutedIcon = false) {
+    return (
+      <button
+        key={league.id}
+        type="button"
+        onClick={() => router.push(`/league/${league.id}`)}
+        className="w-full text-left rounded-[18px] bg-[#1A1A1C] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#222224] active:scale-[0.99] transition cursor-pointer"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div
+            className={`w-9 h-9 rounded-xl bg-[#262629] flex items-center justify-center shrink-0 ${
+              mutedIcon ? "text-zinc-400" : "text-[#5CD669]"
+            }`}
+          >
+            <Trophy className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[15px] font-medium text-white truncate">
+              {league.name}
+            </p>
+            <p className="text-xs text-zinc-400 truncate">
+              {formatCompetitionShort(
+                league.competitionType,
+                league.doublesFormat
+              )}{" "}
+              • {formatTournamentLabel(league.tournamentFormat)} •{" "}
+              {league.location}
+            </p>
+          </div>
+        </div>
+        <StatusChip status={league.status} />
+      </button>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-black text-white pb-12">
-      <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-6">
+      <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-5">
         {/* Header */}
         <header className="flex items-center justify-between gap-3">
           <h1 className="text-[30px] font-bold tracking-tight text-white">
             Liga Saya
           </h1>
-          <button
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Buka Menu"
-            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/leagues/new")}
+              aria-label="Buat Liga"
+              className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-[#5CD669] hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Buka Menu"
+              className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          </div>
         </header>
 
-        {/* Pill Search Bar */}
-        <div className="w-full h-11 rounded-full bg-[#161618] border border-white/[0.10] px-4 flex items-center gap-2.5 focus-within:border-white/30 transition">
-          <Search className="w-[18px] h-[18px] text-zinc-400 shrink-0" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari liga, lokasi, atau kode..."
-            className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none"
-          />
-        </div>
-
-        {/* Section 1: Aktif & Mendatang */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white">Aktif & Mendatang</h2>
-            {activeLeagues.length > 0 && (
-              <button
-                type="button"
-                onClick={() => router.push("/leagues/new")}
-                className="text-sm font-medium text-[#5CD669] hover:opacity-80 transition cursor-pointer"
-              >
-                + Buat Liga
-              </button>
-            )}
+        {/* Search Bar + Status Dropdown */}
+        <div className="flex items-center gap-2.5">
+          <div className="flex-1 h-11 rounded-full bg-[#161618] border border-white/[0.10] px-4 flex items-center gap-2.5 focus-within:border-white/30 transition min-w-0">
+            <Search className="w-[18px] h-[18px] text-zinc-400 shrink-0" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari liga, lokasi, atau kode..."
+              className="w-full bg-transparent text-sm text-white placeholder:text-zinc-500 focus:outline-none min-w-0"
+            />
           </div>
 
-          {fetching ? (
-            <div className="space-y-2.5 animate-pulse">
-              <div className="h-[68px] rounded-[18px] bg-[#1A1A1C]" />
-              <div className="h-[68px] rounded-[18px] bg-[#1A1A1C]" />
-            </div>
-          ) : activeLeagues.length === 0 ? (
-            <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-6 text-center space-y-3">
-              <p className="text-sm text-zinc-400">
-                Belum ada liga aktif atau mendatang.
-              </p>
-              <button
-                type="button"
-                onClick={() => router.push("/leagues/new")}
-                className="rounded-full bg-white text-black font-semibold text-sm px-5 py-2 hover:bg-zinc-200 active:scale-[0.98] transition cursor-pointer"
-              >
-                Buat Liga Pertama
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              {activeLeagues.map((league) => (
-                <button
-                  key={league.id}
-                  type="button"
-                  onClick={() => router.push(`/league/${league.id}`)}
-                  className="w-full text-left rounded-[18px] bg-[#1A1A1C] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#222224] active:scale-[0.99] transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#262629] flex items-center justify-center text-[#5CD669] shrink-0">
-                      <Trophy className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[15px] font-medium text-white truncate">
-                        {league.name}
-                      </p>
-                      <p className="text-xs text-zinc-400 truncate">
-                        {formatCompetitionShort(
-                          league.competitionType,
-                          league.doublesFormat
-                        )}{" "}
-                        • {formatTournamentLabel(league.tournamentFormat)} •{" "}
-                        {league.location}
-                      </p>
-                    </div>
-                  </div>
-                  <StatusChip status={league.status} />
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+          <div className="relative shrink-0">
+            <select
+              aria-label="Filter status liga"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+              className="appearance-none h-11 rounded-full bg-[#161618] border border-white/[0.12] pl-4 pr-9 text-sm font-medium text-white focus:outline-none focus:border-white/30 transition cursor-pointer"
+            >
+              <option value="all" className="bg-[#161618] text-white">
+                Semua
+              </option>
+              <option value="active" className="bg-[#161618] text-white">
+                Aktif
+              </option>
+              <option value="upcoming" className="bg-[#161618] text-white">
+                Mendatang
+              </option>
+              <option value="completed" className="bg-[#161618] text-white">
+                Selesai
+              </option>
+            </select>
+            <ChevronDown className="w-4 h-4 text-zinc-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+          </div>
+        </div>
 
-        {/* Section 2: Riwayat Selesai */}
-        {completedLeagues.length > 0 && (
-          <section className="space-y-3 pt-1">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-white">Selesai</h2>
-              <button
-                type="button"
-                onClick={() => router.push("/history")}
-                className="text-sm font-medium text-[#5CD669] hover:opacity-80 transition cursor-pointer"
-              >
-                Lihat semua
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {completedLeagues.slice(0, 5).map((league) => (
-                <div
-                  key={league.id}
-                  onClick={() => router.push(`/league/${league.id}`)}
-                  className="rounded-[18px] bg-[#1A1A1C] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#222224] transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-[#262629] flex items-center justify-center text-zinc-400 shrink-0">
-                      <Trophy className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[15px] font-medium text-white truncate">
-                        {league.name}
-                      </p>
-                      <p className="text-xs text-zinc-400 truncate">
-                        {formatCompetitionShort(
-                          league.competitionType,
-                          league.doublesFormat
-                        )}{" "}
-                        • {league.location}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-white text-black text-sm font-semibold px-4 py-1.5 shrink-0">
-                    Lihat
-                  </span>
+        {/* Content */}
+        {fetching ? (
+          <div className="space-y-2.5 animate-pulse">
+            <div className="h-[68px] rounded-[18px] bg-[#1A1A1C]" />
+            <div className="h-[68px] rounded-[18px] bg-[#1A1A1C]" />
+          </div>
+        ) : leagues.length === 0 ? (
+          <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-6 text-center space-y-3">
+            <p className="text-sm text-zinc-400">Belum ada liga dibuat.</p>
+            <button
+              type="button"
+              onClick={() => router.push("/leagues/new")}
+              className="rounded-full bg-white text-black font-semibold text-sm px-5 py-2 hover:bg-zinc-200 active:scale-[0.98] transition cursor-pointer"
+            >
+              Buat Liga
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-6 text-center">
+            <p className="text-sm text-zinc-400">
+              Tidak ada liga pada filter ini.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* Section: Aktif */}
+            {activeLeagues.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-lg font-bold text-white">Aktif</h2>
+                <div className="space-y-2.5">
+                  {activeLeagues.map((league) => renderLeagueCard(league))}
                 </div>
-              ))}
-            </div>
-          </section>
+              </section>
+            )}
+
+            {/* Section: Mendatang */}
+            {upcomingLeagues.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-lg font-bold text-white">Mendatang</h2>
+                <div className="space-y-2.5">
+                  {upcomingLeagues.map((league) => renderLeagueCard(league))}
+                </div>
+              </section>
+            )}
+
+            {/* Section: Selesai */}
+            {completedLeagues.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="text-lg font-bold text-white">Selesai</h2>
+                <div className="space-y-2.5">
+                  {completedLeagues.map((league) =>
+                    renderLeagueCard(league, true)
+                  )}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </div>
 
