@@ -113,7 +113,7 @@ export function ConfirmSheet({
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-4"
       role="dialog"
       aria-modal="true"
       onClick={() => {
@@ -167,7 +167,7 @@ export function ToastPill({
 }) {
   if (!message) return null;
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full flex justify-center">
+    <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full flex justify-center">
       <div className="inline-flex items-center gap-2 rounded-full bg-[#242426] border border-white/[0.12] px-4 py-2.5 text-sm text-white shadow-xl max-w-[calc(100vw-32px)]">
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
@@ -177,62 +177,5 @@ export function ToastPill({
         <span className="text-center leading-snug">{message}</span>
       </div>
     </div>
-  );
-}
-
-export interface BottomNavItem {
-  key: string;
-  label: string;
-  icon: ReactNode;
-  active: boolean;
-  onClick: () => void;
-}
-
-export function FloatingBottomNav({
-  items,
-  actionButton,
-}: {
-  items: BottomNavItem[];
-  actionButton?: {
-    label: string;
-    icon: ReactNode;
-    onClick: () => void;
-  };
-}) {
-  return (
-    <nav
-      aria-label="Navigasi utama"
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-md flex items-center gap-2.5"
-    >
-      <div className="flex-1 min-w-0 flex items-center justify-around p-1.5 rounded-full bg-[#18181A]/90 backdrop-blur-xl border border-white/[0.12] shadow-2xl shadow-black/80">
-        {items.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            onClick={item.onClick}
-            className={`flex flex-col items-center gap-0.5 rounded-full px-2.5 sm:px-4 py-1.5 min-w-0 transition cursor-pointer ${
-              item.active
-                ? "bg-white/[0.12] text-[#5CD669]"
-                : "text-white/80 hover:text-white"
-            }`}
-          >
-            {item.icon}
-            <span className="text-[11px] font-medium leading-tight truncate">
-              {item.label}
-            </span>
-          </button>
-        ))}
-      </div>
-      {actionButton && (
-        <button
-          type="button"
-          aria-label={actionButton.label}
-          onClick={actionButton.onClick}
-          className="w-14 h-14 shrink-0 rounded-full bg-[#18181A]/90 backdrop-blur-xl border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition shadow-2xl shadow-black/80 cursor-pointer"
-        >
-          {actionButton.icon}
-        </button>
-      )}
-    </nav>
   );
 }

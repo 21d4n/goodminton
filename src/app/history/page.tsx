@@ -9,11 +9,11 @@ import {
   query,
   where,
 } from "firebase/firestore";
-import { Clock, Plus, Search, Trophy } from "lucide-react";
+import { Menu, Search, Trophy } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
+import { AppMenu } from "@/components/AppMenu";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { toIsoString } from "@/lib/firebase/serialize";
-import { FloatingBottomNav } from "@/components/ui/Primitives";
 import {
   formatCompetitionShort,
   formatTournamentLabel,
@@ -22,10 +22,11 @@ import type { League } from "@/types/firestore";
 
 export default function LeagueHistoryPage() {
   const router = useRouter();
-  const { user, role, loading, configured } = useAuth();
+  const { user, role, loading, configured, logoutHost } = useAuth();
   const [leagues, setLeagues] = useState<League[]>([]);
   const [search, setSearch] = useState("");
   const [fetching, setFetching] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (loading) return;
@@ -96,11 +97,21 @@ export default function LeagueHistoryPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white pb-28">
+    <main className="min-h-screen bg-black text-white pb-12">
       <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-6">
-        <h1 className="text-[30px] font-bold tracking-tight text-white">
-          Riwayat Liga
-        </h1>
+        <header className="flex items-center justify-between gap-3">
+          <h1 className="text-[30px] font-bold tracking-tight text-white">
+            Riwayat Liga
+          </h1>
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Buka Menu"
+            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        </header>
 
         <div className="w-full h-11 rounded-full bg-[#161618] border border-white/[0.10] px-4 flex items-center gap-2.5 focus-within:border-white/30 transition">
           <Search className="w-[18px] h-[18px] text-zinc-400 shrink-0" />
@@ -159,27 +170,14 @@ export default function LeagueHistoryPage() {
         )}
       </div>
 
-      <FloatingBottomNav
-        items={[
-          {
-            key: "leagues",
-            label: "Liga",
-            icon: <Trophy className="w-5 h-5" />,
-            active: false,
-            onClick: () => router.push("/dashboard"),
-          },
-          {
-            key: "history",
-            label: "Riwayat",
-            icon: <Clock className="w-5 h-5" />,
-            active: true,
-            onClick: () => router.push("/history"),
-          },
-        ]}
-        actionButton={{
-          label: "Buat Liga Baru",
-          icon: <Plus className="w-6 h-6" />,
-          onClick: () => router.push("/leagues/new"),
+      <AppMenu
+        open={menuOpen}
+        isHost
+        userName={user.displayName || user.email || ""}
+        onClose={() => setMenuOpen(false)}
+        onLogout={async () => {
+          await logoutHost();
+          router.replace("/");
         }}
       />
     </main>

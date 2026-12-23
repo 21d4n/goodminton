@@ -3,9 +3,9 @@ import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Goodminton — Pengelolaan Liga Badminton",
+  title: "Goodminton | Pengelolaan Liga Badminton",
   description:
-    "Kelola liga badminton sirkel, skor real-time, jadwal otomatis, dan klasemen instan.",
+    "Aplikasi pengelolaan liga badminton dengan jadwal otomatis, skor real-time, dan klasemen instan.",
 };
 
 export const viewport: Viewport = {

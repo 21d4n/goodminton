@@ -2,17 +2,41 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Trophy, ArrowRight, LogIn, BookOpen } from "lucide-react";
+import { Trophy, ArrowRight } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { BWF_RULES_URL } from "@/lib/constants";
+
+function GoogleLogo() {
+  return (
+    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.29v3.1A12 12 0 0 0 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.61H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.99-3.1z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.76c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l3.99 3.1C6.23 6.87 8.88 4.76 12 4.76z"
+      />
+    </svg>
+  );
+}
 
 export default function LandingPage() {
   const router = useRouter();
-  const { role, guestLeagueId, loading, configured, signInHostWithGoogle } = useAuth();
+  const { role, guestLeagueId, loading, configured, signInHostWithGoogle } =
+    useAuth();
   const [chars, setChars] = useState(["", "", "", ""]);
   const [error, setError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const focusResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (loading) return;
@@ -23,6 +47,23 @@ export default function LandingPage() {
     }
   }, [loading, role, guestLeagueId, router]);
 
+  // Safeguard: if user closes the OAuth popup and the browser delays/swallows the reject event,
+  // reset the button state shortly after the main window regains focus.
+  useEffect(() => {
+    if (!signingIn) return;
+    function handleWindowFocus() {
+      if (focusResetTimer.current) clearTimeout(focusResetTimer.current);
+      focusResetTimer.current = setTimeout(() => {
+        setSigningIn(false);
+      }, 1200);
+    }
+    window.addEventListener("focus", handleWindowFocus);
+    return () => {
+      window.removeEventListener("focus", handleWindowFocus);
+      if (focusResetTimer.current) clearTimeout(focusResetTimer.current);
+    };
+  }, [signingIn]);
+
   function handleCharChange(idx: number, raw: string) {
     const clean = raw.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
     if (!clean) {
@@ -32,7 +73,6 @@ export default function LandingPage() {
       return;
     }
 
-    // Handle paste of full 4-char code
     if (clean.length > 1) {
       const next = ["", "", "", ""];
       for (let i = 0; i < 4; i++) next[i] = clean[i] ?? "";
@@ -73,8 +113,19 @@ export default function LandingPage() {
     setSigningIn(true);
     try {
       await signInHostWithGoogle();
+      if (focusResetTimer.current) clearTimeout(focusResetTimer.current);
       router.push("/dashboard");
     } catch (err) {
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? String((err as { code?: unknown }).code)
+          : "";
+      if (
+        code === "auth/popup-closed-by-user" ||
+        code === "auth/cancelled-popup-request"
+      ) {
+        return;
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -86,34 +137,33 @@ export default function LandingPage() {
   }
 
   return (
-    <main className="min-h-screen bg-black text-white flex flex-col justify-between px-4 py-8">
+    <main className="min-h-screen bg-black text-white flex flex-col justify-center px-4 py-8">
       <div className="w-full max-w-md mx-auto space-y-6">
         {/* Hero */}
-        <header className="pt-4 space-y-3 text-center">
+        <header className="space-y-3 text-center">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-[#1A1A1C] border border-white/[0.10] text-[#5CD669]">
             <Trophy className="w-6 h-6" />
           </div>
           <h1 className="text-[26px] font-extrabold tracking-wide uppercase">
             GOODMINTON
           </h1>
-          <p className="text-sm text-zinc-400 leading-relaxed">
-            Kelola liga badminton sirkel, skor real-time, dan klasemen otomatis.
-          </p>
         </header>
 
         {!configured && (
           <div className="rounded-[20px] bg-amber-500/10 border border-amber-500/30 p-4 text-xs text-amber-200 leading-relaxed">
-            Firebase belum dikonfigurasi. Duplikat <code className="text-white">.env.example</code> ke{" "}
-            <code className="text-white">.env.local</code> dan isi kredensial Firebase untuk mengaktifkan login & database.
+            Firebase belum dikonfigurasi. Duplikat{" "}
+            <code className="text-white">.env.example</code> ke{" "}
+            <code className="text-white">.env.local</code> dan isi kredensial
+            Firebase untuk mengaktifkan login dan database.
           </div>
         )}
 
         {/* Guest Join Card */}
         <section className="rounded-[24px] bg-[#1A1A1C] border border-white/[0.08] p-5 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-white">Gabung sebagai Guest</h2>
+            <h2 className="text-base font-bold text-white">Gabung Liga</h2>
             <p className="text-xs text-zinc-400">
-              Tanpa akun. Masukkan 4 karakter kode undangan dari Host.
+              Masukkan kode undangan dari Host.
             </p>
           </div>
 
@@ -150,20 +200,19 @@ export default function LandingPage() {
 
         {/* Host Login Card */}
         <section className="rounded-[24px] bg-[#1A1A1C] border border-white/[0.08] p-5 space-y-3">
-          <div className="space-y-1">
-            <h2 className="text-base font-bold text-white">Masuk sebagai Host</h2>
-            <p className="text-xs text-zinc-400">
-              Buat liga, atur peserta, generate jadwal, dan kelola hasil pertandingan.
-            </p>
-          </div>
+          <h2 className="text-base font-bold text-white">
+            Masuk untuk membuat liga
+          </h2>
           <button
             type="button"
             disabled={signingIn || !configured}
             onClick={handleGoogleLogin}
-            className="w-full h-11 rounded-full bg-[#242426] border border-white/[0.10] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-[#2E2E30] active:scale-[0.98] transition disabled:opacity-50 cursor-pointer"
+            className="w-full h-11 rounded-full bg-[#242426] border border-white/[0.10] text-white font-semibold text-sm inline-flex items-center justify-center gap-2.5 hover:bg-[#2E2E30] active:scale-[0.98] transition disabled:opacity-50 cursor-pointer"
           >
-            <LogIn className="w-4 h-4 text-[#5CD669]" />
-            <span>{signingIn ? "Menghubungkan..." : "Masuk dengan Google"}</span>
+            <GoogleLogo />
+            <span>
+              {signingIn ? "Menghubungkan..." : "Masuk dengan Google"}
+            </span>
           </button>
         </section>
 
@@ -171,18 +220,6 @@ export default function LandingPage() {
           <p className="text-center text-xs text-red-400 px-2">{error}</p>
         )}
       </div>
-
-      <footer className="w-full max-w-md mx-auto pt-8 text-center">
-        <a
-          href={BWF_RULES_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5CD669] hover:opacity-80 transition"
-        >
-          <BookOpen className="w-3.5 h-3.5" />
-          <span>Aturan Resmi Badminton BWF</span>
-        </a>
-      </footer>
     </main>
   );
 }
