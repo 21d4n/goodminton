@@ -1,0 +1,467 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { BookOpen, ChevronLeft, Pause, Play, Timer } from "lucide-react";
+import { useLeagueData } from "@/hooks/useLeagueData";
+import { ConfirmSheet, ToastPill } from "@/components/ui/Primitives";
+import { apiFetch } from "@/lib/api-client";
+import {
+  evaluateGameWinner,
+  evaluateMatchOutcome,
+  isDeuce,
+  isGamePoint,
+} from "@/lib/engine/scoring";
+import { BWF_RULES_URL } from "@/lib/constants";
+import type { GameScore } from "@/types/firestore";
+
+function formatClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const m = Math.floor(clamped / 60);
+  const s = clamped % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export default function LiveScoreboardPage() {
+  const params = useParams<{ leagueId: string; matchId: string }>();
+  const router = useRouter();
+  const { leagueId, matchId } = params;
+  const { league, matches, loading, error } = useLeagueData(leagueId);
+
+  const match = useMemo(
+    () => matches.find((m) => m.id === matchId) ?? null,
+    [matches, matchId]
+  );
+
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  // Flash visual feedback on remote score update
+  const prevScores = useRef<{ sideA: number; sideB: number } | null>(null);
+  const [flashA, setFlashA] = useState(false);
+  const [flashB, setFlashB] = useState(false);
+
+  const showToast = useCallback(
+    (message: string, type: "success" | "error" = "success") => {
+      setToast({ message, type });
+      setTimeout(() => setToast(null), 2600);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!match) return;
+    const prev = prevScores.current;
+    if (prev) {
+      if (prev.sideA !== match.liveScore.sideA) {
+        setFlashA(true);
+        setTimeout(() => setFlashA(false), 400);
+      }
+      if (prev.sideB !== match.liveScore.sideB) {
+        setFlashB(true);
+        setTimeout(() => setFlashB(false), 400);
+      }
+    }
+    prevScores.current = { ...match.liveScore };
+  }, [match]);
+
+  // Local 500ms tick for smooth timer display without writing to Firestore
+  useEffect(() => {
+    if (!match?.timer || match.timer.state !== "running") return;
+    const id = setInterval(() => setNowMs(Date.now()), 500);
+    return () => clearInterval(id);
+  }, [match?.timer]);
+
+  async function handleScore(side: "sideA" | "sideB", delta: 1 | -1) {
+    if (!match || match.status === "completed" || match.status === "cancelled") {
+      return;
+    }
+    try {
+      await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
+        method: "POST",
+        body: JSON.stringify({ side, delta }),
+      });
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal memperbarui skor.",
+        "error"
+      );
+    }
+  }
+
+  async function handleNextGame() {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
+        method: "POST",
+        body: JSON.stringify({ action: "next_game" }),
+      });
+      showToast("Lanjut ke game berikutnya.");
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal lanjut game.",
+        "error"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTimerToggle() {
+    if (!match?.timer) return;
+    const action = match.timer.state === "running" ? "pause" : "start";
+    try {
+      await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/timer`, {
+        method: "POST",
+        body: JSON.stringify({ action }),
+      });
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal mengatur timer.",
+        "error"
+      );
+    }
+  }
+
+  async function handleSubmitMatch() {
+    setBusy(true);
+    try {
+      await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/submit`, {
+        method: "POST",
+      });
+      setConfirmOpen(false);
+      showToast("Hasil pertandingan tersimpan!");
+      router.replace(`/league/${leagueId}`);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Gagal mengirim hasil.",
+        "error"
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <main className="min-h-screen bg-black text-white p-4">
+        <div className="max-w-2xl mx-auto space-y-4 pt-6 animate-pulse">
+          <div className="h-10 rounded-full bg-white/[0.06]" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-80 rounded-[24px] bg-[#1A1A1C]" />
+            <div className="h-80 rounded-[24px] bg-[#1A1A1C]" />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (error || !league || !match) {
+    return (
+      <main className="min-h-screen bg-black text-white flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-[24px] bg-[#1A1A1C] p-6 text-center space-y-4">
+          <p className="text-sm text-red-400">
+            {error || "Pertandingan tidak ditemukan."}
+          </p>
+          <button
+            type="button"
+            onClick={() => router.replace(`/league/${leagueId}`)}
+            className="rounded-full bg-white text-black font-semibold text-sm px-6 py-2.5 cursor-pointer"
+          >
+            Kembali ke Liga
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const settings = league.matchSettings;
+  const isTimeLimit =
+    league.tournamentFormat === "round_robin" &&
+    settings.roundRobinMode === "time_limit";
+  const isClosed = match.status === "completed" || match.status === "cancelled";
+
+  // Compute remaining seconds locally from timestamp
+  const totalLimitSec = settings.timeLimitSeconds ?? 0;
+  let elapsedSec = match.timer?.elapsedSeconds ?? 0;
+  if (match.timer?.state === "running" && match.timer.startedAt) {
+    const startedMs = new Date(match.timer.startedAt).getTime();
+    elapsedSec += Math.max(0, Math.floor((nowMs - startedMs) / 1000));
+  }
+  const remainingSec = Math.max(0, totalLimitSec - elapsedSec);
+
+  const gameWinner = evaluateGameWinner(
+    match.liveScore.sideA,
+    match.liveScore.sideB,
+    settings
+  );
+  const deuceActive = !isTimeLimit && isDeuce(match.liveScore.sideA, match.liveScore.sideB, settings);
+  const gamePointSide = !isTimeLimit
+    ? isGamePoint(match.liveScore.sideA, match.liveScore.sideB, settings)
+    : null;
+
+  // Preview games array if submitted now
+  const previewGames: GameScore[] = [...match.games];
+  if (!previewGames.some((g) => g.gameNumber === match.currentGame)) {
+    previewGames.push({
+      gameNumber: match.currentGame,
+      sideA: match.liveScore.sideA,
+      sideB: match.liveScore.sideB,
+    });
+  }
+  const previewOutcome = evaluateMatchOutcome(
+    previewGames,
+    settings,
+    league.tournamentFormat
+  );
+
+  const needsNextGame =
+    !isClosed &&
+    !isTimeLimit &&
+    settings.gameFormat === "best_of_3" &&
+    gameWinner !== null &&
+    previewOutcome === null &&
+    match.currentGame < 3;
+
+  const canSubmit = !isClosed && previewOutcome !== null;
+
+  return (
+    <main className="min-h-screen bg-black text-white pb-24">
+      <div className="max-w-3xl mx-auto px-4 pt-3 space-y-4">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-label="Kembali ke liga"
+            onClick={() => router.push(`/league/${leagueId}`)}
+            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-white hover:bg-[#242426] active:scale-95 transition cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#18181A] border border-white/[0.12] px-3.5 py-1.5 text-xs font-semibold text-zinc-200 tabular-nums">
+            {match.status === "live" && (
+              <span className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse" />
+            )}
+            <span>
+              {settings.gameFormat === "best_of_3"
+                ? `Game ${match.currentGame} / 3`
+                : isTimeLimit
+                  ? "Time Limit"
+                  : `Target ${settings.targetScore}`}
+            </span>
+          </div>
+
+          <a
+            href={BWF_RULES_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Aturan BWF"
+            className="w-10 h-10 rounded-full bg-[#18181A] border border-white/[0.12] flex items-center justify-center text-[#5CD669] hover:bg-[#242426] active:scale-95 transition"
+          >
+            <BookOpen className="w-4 h-4" />
+          </a>
+        </header>
+
+        {/* Timer Bar (Time Limit only) */}
+        {isTimeLimit && match.timer && (
+          <div className="rounded-full bg-[#1A1A1C] border border-white/[0.10] px-4 py-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Timer className="w-4 h-4 text-zinc-400" />
+              <span
+                className={`text-xl font-bold tabular-nums ${
+                  remainingSec <= 60
+                    ? "text-[#EF4444]"
+                    : match.timer.state === "paused"
+                      ? "text-[#F59E0B]"
+                      : "text-white"
+                }`}
+              >
+                {formatClock(remainingSec)}
+              </span>
+            </div>
+            {!isClosed && (
+              <button
+                type="button"
+                onClick={handleTimerToggle}
+                className={`rounded-full px-4 py-1.5 text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition cursor-pointer ${
+                  match.timer.state === "running"
+                    ? "bg-[#242426] text-white border border-white/[0.10]"
+                    : "bg-white text-black"
+                }`}
+              >
+                {match.timer.state === "running" ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Jeda</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Mulai</span>
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Deuce / Game Point Banner */}
+        {(deuceActive || gamePointSide || isClosed) && (
+          <div className="flex justify-center">
+            {isClosed ? (
+              <span className="rounded-full bg-zinc-800 text-zinc-300 px-3.5 py-1 text-xs font-semibold">
+                Pertandingan Selesai
+              </span>
+            ) : deuceActive ? (
+              <span className="rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30 px-3.5 py-1 text-xs font-semibold">
+                DEUCE • Maks {settings.maxDeuceScore}
+              </span>
+            ) : gamePointSide ? (
+              <span className="rounded-full bg-[#5CD669]/15 text-[#5CD669] border border-[#5CD669]/30 px-3.5 py-1 text-xs font-semibold">
+                GAME POINT •{" "}
+                {gamePointSide === "sideA"
+                  ? match.sideA.displayName
+                  : match.sideB.displayName}
+              </span>
+            ) : null}
+          </div>
+        )}
+
+        {/* 2-Column Score Cards */}
+        <section className="grid grid-cols-2 gap-3">
+          {(["sideA", "sideB"] as const).map((side) => {
+            const sideInfo = side === "sideA" ? match.sideA : match.sideB;
+            const score =
+              side === "sideA" ? match.liveScore.sideA : match.liveScore.sideB;
+            const flashing = side === "sideA" ? flashA : flashB;
+
+            return (
+              <div
+                key={side}
+                className="rounded-[24px] bg-[#1A1A1C] border border-white/[0.08] p-4 flex flex-col items-center justify-between min-h-[310px]"
+              >
+                <div className="text-center space-y-1 w-full">
+                  <h2 className="text-base font-bold text-white line-clamp-2 leading-snug">
+                    {sideInfo.displayName}
+                  </h2>
+                  {match.games.length > 0 && (
+                    <p className="text-xs text-zinc-400 tabular-nums">
+                      {match.games
+                        .map(
+                          (g) =>
+                            `G${g.gameNumber}: ${
+                              side === "sideA" ? g.sideA : g.sideB
+                            }`
+                        )
+                        .join(" • ")}
+                    </p>
+                  )}
+                </div>
+
+                <div
+                  className={`text-[72px] sm:text-[84px] md:text-8xl font-bold tabular-nums leading-none my-4 select-none ${
+                    flashing ? "animate-score-flash" : "text-white"
+                  }`}
+                >
+                  {score}
+                </div>
+
+                {!isClosed && (
+                  <div className="w-full space-y-2.5">
+                    <button
+                      type="button"
+                      aria-label={`Tambah skor ${sideInfo.displayName}`}
+                      onClick={() => handleScore(side, 1)}
+                      className="w-full h-16 rounded-2xl bg-[#5CD669] text-black text-2xl font-extrabold active:scale-95 transition flex items-center justify-center cursor-pointer select-none"
+                    >
+                      +1
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Kurangi skor ${sideInfo.displayName}`}
+                      disabled={score <= 0}
+                      onClick={() => handleScore(side, -1)}
+                      className="w-full h-10 rounded-full bg-[#242426] border border-white/[0.08] text-zinc-300 text-sm font-semibold active:scale-95 transition disabled:opacity-35 cursor-pointer select-none"
+                    >
+                      -1 Koreksi
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      {/* Bottom Action Bar */}
+      {!isClosed && (
+        <div className="fixed bottom-4 inset-x-4 max-w-md mx-auto z-40">
+          {needsNextGame ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleNextGame}
+              className="w-full h-12 rounded-full bg-white text-black font-bold text-[15px] hover:bg-zinc-200 active:scale-[0.98] transition shadow-2xl cursor-pointer disabled:opacity-50"
+            >
+              {busy ? "Memproses..." : `Lanjut ke Game ${match.currentGame + 1}`}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!canSubmit}
+              onClick={() => setConfirmOpen(true)}
+              className="w-full h-12 rounded-full bg-white text-black font-bold text-[15px] hover:bg-zinc-200 active:scale-[0.98] transition shadow-2xl cursor-pointer disabled:opacity-40"
+            >
+              Selesai & Kirim Hasil
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Confirm Submit Sheet */}
+      <ConfirmSheet
+        open={confirmOpen}
+        title="Konfirmasi Kirim Hasil?"
+        description="Hasil yang sudah dikirim tidak dapat diubah lagi oleh Guest dan akan langsung memperbarui klasemen."
+        confirmLabel="Konfirmasi & Kirim"
+        busy={busy}
+        onConfirm={handleSubmitMatch}
+        onCancel={() => setConfirmOpen(false)}
+      >
+        <div className="rounded-2xl bg-[#1A1A1C] p-4 space-y-2 text-sm">
+          <div className="font-semibold text-white text-center pb-1 border-b border-white/[0.06]">
+            {match.sideA.displayName} vs {match.sideB.displayName}
+          </div>
+          {previewGames.map((g) => (
+            <div key={g.gameNumber} className="flex justify-between">
+              <span className="text-zinc-400">Game {g.gameNumber}</span>
+              <span className="font-bold tabular-nums text-white">
+                {g.sideA} - {g.sideB}
+              </span>
+            </div>
+          ))}
+          <div className="pt-1 border-t border-white/[0.06] flex justify-between text-xs">
+            <span className="text-zinc-400">Hasil</span>
+            <span className="font-bold text-[#5CD669]">
+              {previewOutcome === "draw"
+                ? "Seri (Draw)"
+                : previewOutcome === "sideA"
+                  ? `Menang: ${match.sideA.displayName}`
+                  : previewOutcome === "sideB"
+                    ? `Menang: ${match.sideB.displayName}`
+                    : "-"}
+            </span>
+          </div>
+        </div>
+      </ConfirmSheet>
+
+      <ToastPill message={toast?.message ?? null} type={toast?.type} />
+    </main>
+  );
+}
