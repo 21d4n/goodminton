@@ -43,7 +43,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (loading) return;
     if (role === "host") {
-      router.replace("/dashboard");
+      router.replace("/matches");
     }
   }, [loading, role, router]);
 
@@ -129,7 +129,7 @@ export default function LandingPage() {
     try {
       await signInHostWithGoogle();
       if (focusResetTimer.current) clearTimeout(focusResetTimer.current);
-      router.push("/dashboard");
+      router.push("/matches");
     } catch (err) {
       const code =
         typeof err === "object" && err !== null && "code" in err
