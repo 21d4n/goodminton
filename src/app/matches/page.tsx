@@ -240,7 +240,7 @@ export default function HostMatchesPage() {
       <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-5">
         {/* Header */}
         <header className="flex items-center justify-between gap-3">
-          <h1 className="font-brand text-[28px] font-bold tracking-tight text-[#5CD669]">
+          <h1 className="font-brand text-[28px] font-bold tracking-tight text-white">
             goodminton
           </h1>
           <div className="flex items-center gap-2">
