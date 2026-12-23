@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { apiError, verifyLeagueActor } from "@/lib/auth/server";
-import { evaluateGameWinner } from "@/lib/engine/scoring";
+import {
+  evaluateGameWinner,
+  getBestOf,
+  getWinsNeeded,
+} from "@/lib/engine/scoring";
 import type { GameScore, MatchSettings } from "@/types/firestore";
 
 interface ScorePayload {
@@ -49,8 +53,10 @@ export async function POST(
         }
 
         const settings = league.matchSettings as MatchSettings;
-        if (settings.gameFormat !== "best_of_3") {
-          throw new Error("NOT_BO3");
+        const bestOf = getBestOf(settings);
+        const winsNeeded = getWinsNeeded(settings);
+        if (bestOf <= 1) {
+          throw new Error("NOT_MULTI_ROUND");
         }
 
         const currentGame = (match.currentGame as number) ?? 1;
@@ -71,7 +77,7 @@ export async function POST(
 
         const winsA = games.filter((g) => evaluateGameWinner(g.sideA, g.sideB, settings) === "sideA").length;
         const winsB = games.filter((g) => evaluateGameWinner(g.sideA, g.sideB, settings) === "sideB").length;
-        if (winsA >= 2 || winsB >= 2 || currentGame >= 3) {
+        if (winsA >= winsNeeded || winsB >= winsNeeded || currentGame >= bestOf) {
           throw new Error("MATCH_READY_TO_SUBMIT");
         }
 
@@ -90,7 +96,7 @@ export async function POST(
       if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
       if (code === "LEAGUE_COMPLETED") return apiError("Liga sudah berakhir.", 409);
       if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
-      if (code === "NOT_BO3") return apiError("Pertandingan ini hanya 1 game.", 400);
+      if (code === "NOT_MULTI_ROUND") return apiError("Pertandingan ini hanya 1 round.", 400);
       if (code === "GAME_NOT_FINISHED") {
         return apiError("Game saat ini belum mencapai syarat kemenangan.", 400);
       }
@@ -129,6 +135,21 @@ export async function POST(
       if (!hasParticipants) throw new Error("PARTICIPANTS_TBD");
 
       if (delta === 1) {
+        const settings = league.matchSettings as MatchSettings;
+        const curA = (data.liveScore?.sideA as number) ?? 0;
+        const curB = (data.liveScore?.sideB as number) ?? 0;
+        const isTimeLimit =
+          league.tournamentFormat === "round_robin" &&
+          settings.roundRobinMode === "time_limit";
+
+        if (!isTimeLimit && evaluateGameWinner(curA, curB, settings) !== null) {
+          throw new Error("GAME_ALREADY_WON");
+        }
+        const currentVal = side === "sideA" ? curA : curB;
+        if (currentVal >= 99) {
+          throw new Error("SCORE_LIMIT_REACHED");
+        }
+
         tx.update(matchRef, {
           [`liveScore.${side}`]: FieldValue.increment(1),
           status: "live",
@@ -156,6 +177,12 @@ export async function POST(
       return apiError("Peserta pertandingan belum lengkap.", 400);
     }
     if (code === "MATCH_CLOSED") return apiError("Pertandingan sudah selesai.", 409);
+    if (code === "GAME_ALREADY_WON") {
+      return apiError("Round ini sudah mencapai skor kemenangan.", 409);
+    }
+    if (code === "SCORE_LIMIT_REACHED") {
+      return apiError("Skor sudah mencapai batas maksimal.", 400);
+    }
     return apiError("Gagal memperbarui skor.", 500);
   }
 }

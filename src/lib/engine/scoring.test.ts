@@ -56,6 +56,21 @@ describe("validateMatchSettings", () => {
       )
     ).toThrow();
   });
+
+  it("validates odd bestOf values and rejects even values", () => {
+    const bo5 = validateMatchSettings(
+      { ...defaultSettings, bestOf: 5 },
+      "round_robin"
+    );
+    expect(bo5.bestOf).toBe(5);
+
+    expect(() =>
+      validateMatchSettings({ ...defaultSettings, bestOf: 2 }, "round_robin")
+    ).toThrow();
+    expect(() =>
+      validateMatchSettings({ ...defaultSettings, bestOf: 4 }, "knockout")
+    ).toThrow();
+  });
 });
 
 describe("evaluateGameWinner & deuce/gamePoint", () => {
@@ -120,6 +135,69 @@ describe("evaluateMatchOutcome", () => {
         ],
         bo3,
         "knockout"
+      )
+    ).toBe("sideA");
+  });
+
+  it("determines bestOf 5 winner when a side wins 3 games", () => {
+    const bo5: MatchSettings = { ...defaultSettings, bestOf: 5 };
+    expect(
+      evaluateMatchOutcome(
+        [
+          { gameNumber: 1, sideA: 21, sideB: 10 },
+          { gameNumber: 2, sideA: 21, sideB: 12 },
+        ],
+        bo5,
+        "round_robin"
+      )
+    ).toBeNull();
+    expect(
+      evaluateMatchOutcome(
+        [
+          { gameNumber: 1, sideA: 21, sideB: 10 },
+          { gameNumber: 2, sideA: 21, sideB: 12 },
+          { gameNumber: 3, sideA: 21, sideB: 15 },
+        ],
+        bo5,
+        "round_robin"
+      )
+    ).toBe("sideA");
+  });
+
+  it("supports earlyFinish in round_robin (win or draw) and rejects draw in knockout", () => {
+    expect(
+      evaluateMatchOutcome(
+        [{ gameNumber: 1, sideA: 12, sideB: 8 }],
+        defaultSettings,
+        "round_robin",
+        { allowEarlyFinish: true }
+      )
+    ).toBe("sideA");
+
+    expect(
+      evaluateMatchOutcome(
+        [{ gameNumber: 1, sideA: 10, sideB: 10 }],
+        defaultSettings,
+        "round_robin",
+        { allowEarlyFinish: true }
+      )
+    ).toBe("draw");
+
+    expect(
+      evaluateMatchOutcome(
+        [{ gameNumber: 1, sideA: 10, sideB: 10 }],
+        defaultSettings,
+        "knockout",
+        { allowEarlyFinish: true }
+      )
+    ).toBeNull();
+
+    expect(
+      evaluateMatchOutcome(
+        [{ gameNumber: 1, sideA: 11, sideB: 10 }],
+        defaultSettings,
+        "knockout",
+        { allowEarlyFinish: true }
       )
     ).toBe("sideA");
   });

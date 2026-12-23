@@ -18,14 +18,15 @@ export async function POST(
   const verified = await verifyLeagueHost(request, leagueId);
   if (!verified) return apiError("Akses ditolak.", 403);
 
-  let rounds: number | undefined;
+  let requestedLegs: number | undefined;
   try {
-    const body = (await request.json()) as { rounds?: number };
-    if (typeof body.rounds === "number" && body.rounds >= 1 && body.rounds <= 30) {
-      rounds = Math.floor(body.rounds);
+    const body = (await request.json()) as { legs?: number; rounds?: number };
+    const raw = typeof body.legs === "number" ? body.legs : body.rounds;
+    if (typeof raw === "number" && raw >= 1 && raw <= 20) {
+      requestedLegs = Math.floor(raw);
     }
   } catch {
-    rounds = undefined;
+    requestedLegs = undefined;
   }
 
   try {
@@ -51,6 +52,12 @@ export async function POST(
       if (hasPlayedMatches) throw new Error("HAS_PLAYED");
 
       const participants = participantsSnap.docs.map(docToParticipant);
+      const removedParticipantDocs = participantsSnap.docs.filter(
+        (d) => d.data().status === "removed"
+      );
+      const effectiveLegs =
+        requestedLegs ??
+        (typeof league.legs === "number" && league.legs >= 1 ? league.legs : 1);
 
       let generated: GeneratedMatch[];
       if (league.tournamentFormat === "knockout") {
@@ -59,12 +66,21 @@ export async function POST(
         league.competitionType === "doubles" &&
         league.doublesFormat === "rotating"
       ) {
-        generated = generateRotatingDoublesSchedule(participants, { rounds });
+        generated = generateRotatingDoublesSchedule(participants, {
+          legs: effectiveLegs,
+        });
       } else {
-        generated = generateRoundRobinSchedule(participants);
+        generated = generateRoundRobinSchedule(participants, {
+          legs: effectiveLegs,
+        });
       }
 
-      if (existingMatchesSnap.size + generated.length > 480) {
+      if (
+        existingMatchesSnap.size +
+          generated.length +
+          removedParticipantDocs.length >
+        480
+      ) {
         throw new Error("TOO_MANY_MATCHES");
       }
 
@@ -81,6 +97,9 @@ export async function POST(
 
       for (const oldDoc of existingMatchesSnap.docs) {
         tx.delete(oldDoc.ref);
+      }
+      for (const removedDoc of removedParticipantDocs) {
+        tx.delete(removedDoc.ref);
       }
 
       for (const gm of generated) {

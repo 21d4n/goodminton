@@ -60,16 +60,31 @@ export async function PATCH(
     updates.status = body.status;
   }
 
+  let nextStartDate: Date | null = null;
+  let nextEndDate: Date | null = null;
+
   if (body.startDate !== undefined) {
     const d = new Date(body.startDate);
-    if (Number.isNaN(d.getTime())) return apiError("Tanggal mulai tidak valid.", 400);
+    if (Number.isNaN(d.getTime())) return apiError("Waktu mulai tidak valid.", 400);
+    nextStartDate = d;
     updates.startDate = Timestamp.fromDate(d);
   }
 
   if (body.endDate !== undefined) {
     const d = new Date(body.endDate);
-    if (Number.isNaN(d.getTime())) return apiError("Tanggal berakhir tidak valid.", 400);
+    if (Number.isNaN(d.getTime())) return apiError("Waktu berakhir tidak valid.", 400);
+    nextEndDate = d;
     updates.endDate = Timestamp.fromDate(d);
+  }
+
+  if (nextStartDate || nextEndDate) {
+    const existingStart = verified.leagueData.startDate?.toDate?.() as Date | undefined;
+    const existingEnd = verified.leagueData.endDate?.toDate?.() as Date | undefined;
+    const effectiveStart = nextStartDate ?? existingStart;
+    const effectiveEnd = nextEndDate ?? existingEnd;
+    if (effectiveStart && effectiveEnd && effectiveEnd < effectiveStart) {
+      return apiError("Waktu berakhir tidak boleh lebih awal dari waktu mulai.", 400);
+    }
   }
 
   if (body.matchSettings !== undefined) {
@@ -121,6 +136,21 @@ export async function PATCH(
         );
       } else {
         return apiError("Format password tidak valid.", 400);
+      }
+    }
+
+    if (body.status === "completed") {
+      const matchesSnap = await leagueRef.collection("matches").get();
+      const now = Timestamp.now();
+      for (const mDoc of matchesSnap.docs) {
+        const status = mDoc.data().status;
+        if (status === "scheduled" || status === "live") {
+          batch.update(mDoc.ref, {
+            status: "cancelled",
+            timer: null,
+            updatedAt: now,
+          });
+        }
       }
     }
 

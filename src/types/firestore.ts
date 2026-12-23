@@ -7,6 +7,7 @@ export type RoundRobinMode = "normal" | "time_limit";
 
 export interface MatchSettings {
   gameFormat: GameFormat;
+  bestOf?: number; // Odd integer >= 1 (1, 3, 5, 7, 9); falls back to gameFormat for legacy docs
   targetScore: number;
   deuceEnabled: boolean;
   maxDeuceScore: number;
@@ -28,6 +29,7 @@ export interface League {
   competitionType: CompetitionType;
   doublesFormat: DoublesFormat;
   tournamentFormat: TournamentFormat;
+  legs?: number; // Number of legs for Round Robin / Rotating Doubles (default 1)
   status: LeagueStatus;
   startDate: string; // ISO string on client; Firestore Timestamp in DB
   endDate: string;

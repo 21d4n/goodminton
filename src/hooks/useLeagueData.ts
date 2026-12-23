@@ -79,6 +79,7 @@ export function useLeagueData(leagueId: string) {
             competitionType: d.competitionType,
             doublesFormat: d.doublesFormat ?? null,
             tournamentFormat: d.tournamentFormat,
+            legs: typeof d.legs === "number" && d.legs >= 1 ? d.legs : 1,
             status: d.status,
             startDate: toIsoString(d.startDate),
             endDate: toIsoString(d.endDate),
