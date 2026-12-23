@@ -184,7 +184,7 @@ export default function LandingPage() {
         {/* Guest Join Card */}
         <section className="rounded-[24px] bg-[#1A1A1C] border border-white/[0.08] p-5 space-y-4">
           <div className="space-y-1">
-            <h2 className="text-base font-bold text-white">Gabung Liga</h2>
+            <h2 className="text-base font-bold text-white">Pantau Liga</h2>
             <p className="text-xs text-zinc-400">
               Masukkan kode undangan dari Host.
             </p>
@@ -221,7 +221,7 @@ export default function LandingPage() {
               disabled={checkingCode}
               className="w-full h-11 rounded-full bg-white text-black font-semibold text-sm inline-flex items-center justify-center gap-2 hover:bg-zinc-200 active:scale-[0.98] transition disabled:opacity-50 cursor-pointer"
             >
-              <span>{checkingCode ? "Memeriksa..." : "Gabung Liga"}</span>
+              <span>{checkingCode ? "Memeriksa..." : "Pantau Liga"}</span>
               {!checkingCode && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
