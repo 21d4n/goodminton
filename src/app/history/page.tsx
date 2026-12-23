@@ -83,6 +83,18 @@ export default function LeagueHistoryPage() {
     );
   }, [leagues, search]);
 
+  if (loading || !user || role !== "host") {
+    return (
+      <main className="min-h-screen bg-black p-4">
+        <div className="max-w-3xl mx-auto space-y-4 pt-6 animate-pulse">
+          <div className="h-8 w-40 rounded-full bg-white/[0.08]" />
+          <div className="h-11 w-full rounded-full bg-white/[0.06]" />
+          <div className="h-20 w-full rounded-[18px] bg-[#1A1A1C]" />
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-black text-white pb-28">
       <div className="max-w-3xl mx-auto px-4 md:px-6 pt-5 space-y-6">

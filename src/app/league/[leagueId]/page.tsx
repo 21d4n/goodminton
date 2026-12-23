@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   Calendar,
@@ -52,14 +52,22 @@ export default function LeagueDetailPage() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       setToast({ message, type });
-      setTimeout(() => setToast(null), 2600);
+      toastTimerRef.current = setTimeout(() => setToast(null), 2600);
     },
     []
   );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Set default tab once league loads: Klasemen for Round Robin, Jadwal for Knockout
   useEffect(() => {

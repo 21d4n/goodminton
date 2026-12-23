@@ -16,7 +16,10 @@ import type {
 function todayInputValue(offsetDays = 0): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export default function NewLeaguePage() {
@@ -167,7 +170,13 @@ export default function NewLeaguePage() {
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => {
+                    const nextStart = e.target.value;
+                    setStartDate(nextStart);
+                    if (endDate && nextStart > endDate) {
+                      setEndDate(nextStart);
+                    }
+                  }}
                   className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"
                 />
               </div>
@@ -175,6 +184,7 @@ export default function NewLeaguePage() {
                 <label className="text-xs text-zinc-400">Tanggal Berakhir</label>
                 <input
                   type="date"
+                  min={startDate}
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
                   className="w-full h-11 rounded-2xl bg-[#121214] border border-white/[0.10] px-3 text-sm text-white tabular-nums focus:outline-none focus:border-[#5CD669]"

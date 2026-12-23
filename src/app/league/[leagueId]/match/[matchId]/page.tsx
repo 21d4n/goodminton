@@ -43,28 +43,42 @@ export default function LiveScoreboardPage() {
 
   // Flash visual feedback on remote score update
   const prevScores = useRef<{ sideA: number; sideB: number } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashATimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashBTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [flashA, setFlashA] = useState(false);
   const [flashB, setFlashB] = useState(false);
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       setToast({ message, type });
-      setTimeout(() => setToast(null), 2600);
+      toastTimerRef.current = setTimeout(() => setToast(null), 2600);
     },
     []
   );
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (flashATimerRef.current) clearTimeout(flashATimerRef.current);
+      if (flashBTimerRef.current) clearTimeout(flashBTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!match) return;
     const prev = prevScores.current;
     if (prev) {
       if (prev.sideA !== match.liveScore.sideA) {
+        if (flashATimerRef.current) clearTimeout(flashATimerRef.current);
         setFlashA(true);
-        setTimeout(() => setFlashA(false), 400);
+        flashATimerRef.current = setTimeout(() => setFlashA(false), 400);
       }
       if (prev.sideB !== match.liveScore.sideB) {
+        if (flashBTimerRef.current) clearTimeout(flashBTimerRef.current);
         setFlashB(true);
-        setTimeout(() => setFlashB(false), 400);
+        flashBTimerRef.current = setTimeout(() => setFlashB(false), 400);
       }
     }
     prevScores.current = { ...match.liveScore };
@@ -201,6 +215,7 @@ export default function LiveScoreboardPage() {
     elapsedSec += Math.max(0, Math.floor((nowMs - startedMs) / 1000));
   }
   const remainingSec = Math.max(0, totalLimitSec - elapsedSec);
+  const isTimeUp = isTimeLimit && !isClosed && totalLimitSec > 0 && remainingSec === 0;
 
   const gameWinner = evaluateGameWinner(
     match.liveScore.sideA,
@@ -318,8 +333,8 @@ export default function LiveScoreboardPage() {
           </div>
         )}
 
-        {/* Deuce / Game Point Banner */}
-        {(deuceActive || gamePointSide || isClosed) && (
+        {/* Deuce / Game Point / Time Up Banner */}
+        {(deuceActive || gamePointSide || isClosed || isTimeUp) && (
           <div className="flex justify-center">
             {isClosed ? (
               <span className="rounded-full bg-zinc-800 text-zinc-300 px-3.5 py-1 text-xs font-semibold">
@@ -330,6 +345,10 @@ export default function LiveScoreboardPage() {
                     : league.status === "completed" && match.status !== "completed"
                       ? "Liga Telah Berakhir"
                       : "Pertandingan Selesai"}
+              </span>
+            ) : isTimeUp ? (
+              <span className="rounded-full bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/30 px-3.5 py-1 text-xs font-semibold">
+                WAKTU HABIS • Kirim Hasil
               </span>
             ) : deuceActive ? (
               <span className="rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30 px-3.5 py-1 text-xs font-semibold">
@@ -391,7 +410,7 @@ export default function LiveScoreboardPage() {
                       type="button"
                       aria-label={`Tambah skor ${sideInfo.displayName}`}
                       onClick={() => handleScore(side, 1)}
-                      className="w-full h-16 rounded-2xl bg-[#5CD669] text-black text-2xl font-extrabold active:scale-95 transition flex items-center justify-center cursor-pointer select-none"
+                      className="w-full h-16 rounded-2xl bg-[#5CD669] text-black text-2xl font-extrabold active:scale-95 transition flex items-center justify-center cursor-pointer select-none touch-manipulation"
                     >
                       +1
                     </button>
@@ -400,7 +419,7 @@ export default function LiveScoreboardPage() {
                       aria-label={`Kurangi skor ${sideInfo.displayName}`}
                       disabled={score <= 0}
                       onClick={() => handleScore(side, -1)}
-                      className="w-full h-10 rounded-full bg-[#242426] border border-white/[0.08] text-zinc-300 text-sm font-semibold active:scale-95 transition disabled:opacity-35 cursor-pointer select-none"
+                      className="w-full h-10 rounded-full bg-[#242426] border border-white/[0.08] text-zinc-300 text-sm font-semibold active:scale-95 transition disabled:opacity-35 cursor-pointer select-none touch-manipulation"
                     >
                       -1 Koreksi
                     </button>

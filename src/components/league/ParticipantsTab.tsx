@@ -35,6 +35,7 @@ export function ParticipantsTab({
 
   const activeList = participants.filter((p) => p.status === "active");
   const removedList = participants.filter((p) => p.status === "removed");
+  const isCompleted = league.status === "completed";
   const minRequired = isRotating ? 4 : 2;
   const hasPlayedMatches = matches.some(
     (m) => m.status === "completed" || m.status === "live"
@@ -110,11 +111,18 @@ export function ParticipantsTab({
 
   return (
     <div className="space-y-5">
+      {isCompleted && (
+        <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] px-4 py-3 text-xs text-zinc-400">
+          Liga sudah selesai. Daftar peserta dan jadwal dikunci.
+        </div>
+      )}
+
       {/* Add Participant Form */}
-      <form
-        onSubmit={handleAdd}
-        className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-4 space-y-3"
-      >
+      {!isCompleted && (
+        <form
+          onSubmit={handleAdd}
+          className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-4 space-y-3"
+        >
         <h3 className="text-sm font-semibold text-white">
           {isFixedDoubles ? "Tambah Tim Baru" : "Tambah Peserta"}
         </h3>
@@ -173,7 +181,8 @@ export function ParticipantsTab({
             </button>
           </div>
         )}
-      </form>
+        </form>
+      )}
 
       {/* Active Participants List */}
       <div className="space-y-2.5">
@@ -208,14 +217,16 @@ export function ParticipantsTab({
                     )}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  aria-label={`Hapus ${p.name}`}
-                  onClick={() => setToDelete(p)}
-                  className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {!isCompleted && (
+                  <button
+                    type="button"
+                    aria-label={`Hapus ${p.name}`}
+                    onClick={() => setToDelete(p)}
+                    className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
@@ -223,7 +234,8 @@ export function ParticipantsTab({
       </div>
 
       {/* Generate Schedule CTA */}
-      <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-4 space-y-3">
+      {!isCompleted && (
+        <div className="rounded-[20px] bg-[#1A1A1C] border border-white/[0.06] p-4 space-y-3">
         {isRotating && (
           <div className="flex items-center justify-between gap-3">
             <label className="text-xs text-zinc-300">Jumlah Ronde Rotasi</label>
@@ -262,7 +274,8 @@ export function ParticipantsTab({
             atau selesai.
           </p>
         )}
-      </div>
+        </div>
+      )}
 
       {/* Removed Participants */}
       {removedList.length > 0 && (
