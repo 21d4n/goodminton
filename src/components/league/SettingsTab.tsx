@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, Check, KeyRound } from "lucide-react";
 import { ConfirmSheet } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api-client";
@@ -16,11 +16,42 @@ export function SettingsTab({
   const [name, setName] = useState(league.name);
   const [location, setLocation] = useState(league.location);
   const [inviteActive, setInviteActive] = useState(league.invite.isActive);
+  const [togglingInvite, setTogglingInvite] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
+
+  useEffect(() => {
+    setName(league.name);
+    setLocation(league.location);
+    setInviteActive(league.invite.isActive);
+  }, [league.name, league.location, league.invite.isActive]);
+
+  async function handleToggleInviteActive() {
+    if (togglingInvite) return;
+    const next = !inviteActive;
+    setInviteActive(next);
+    setTogglingInvite(true);
+    try {
+      await apiFetch(`/api/leagues/${league.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ inviteActive: next }),
+      });
+      onToast(
+        next ? "Akses undangan diaktifkan." : "Akses undangan dinonaktifkan."
+      );
+    } catch (err) {
+      setInviteActive(!next);
+      onToast(
+        err instanceof Error ? err.message : "Gagal mengubah status undangan.",
+        "error"
+      );
+    } finally {
+      setTogglingInvite(false);
+    }
+  }
 
   const inviteLink =
     typeof window !== "undefined"
@@ -128,8 +159,9 @@ export function SettingsTab({
             type="button"
             role="switch"
             aria-checked={inviteActive}
-            onClick={() => setInviteActive((v) => !v)}
-            className={`w-12 h-7 rounded-full p-1 transition cursor-pointer ${
+            disabled={togglingInvite}
+            onClick={handleToggleInviteActive}
+            className={`w-12 h-7 rounded-full p-1 transition cursor-pointer disabled:opacity-60 ${
               inviteActive ? "bg-[#5CD669]" : "bg-[#2E2E30]"
             }`}
           >

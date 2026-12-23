@@ -36,8 +36,11 @@ export function useLeagueData(leagueId: string) {
     }
   }, [authLoading, configured, user, restoring, attemptedLeagueId, leagueId, restoreGuestSession]);
 
+  const pendingRestore =
+    !authLoading && configured && !user && attemptedLeagueId !== leagueId;
+
   useEffect(() => {
-    if (authLoading || restoring) return;
+    if (authLoading || restoring || pendingRestore) return;
     if (!configured) {
       setError("Firebase belum dikonfigurasi.");
       setLoading(false);
@@ -53,6 +56,9 @@ export function useLeagueData(leagueId: string) {
       setLoading(false);
       return;
     }
+
+    setLoading(true);
+    setError(null);
 
     const db = getFirebaseDb();
     const leagueRef = doc(db, "leagues", leagueId);
@@ -189,7 +195,7 @@ export function useLeagueData(leagueId: string) {
       unsubMatches();
       unsubStandings();
     };
-  }, [authLoading, restoring, configured, user, role, guestLeagueId, leagueId]);
+  }, [authLoading, restoring, pendingRestore, configured, user, role, guestLeagueId, leagueId]);
 
   const isHost = Boolean(
     role === "host" && user && league && league.hostId === user.uid
@@ -201,7 +207,7 @@ export function useLeagueData(leagueId: string) {
     matches,
     standings,
     isHost,
-    loading: authLoading || restoring || loading,
+    loading: authLoading || restoring || pendingRestore || loading,
     error,
   };
 }

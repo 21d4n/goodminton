@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { getInitials } from "@/lib/constants";
 import type { LeagueStatus } from "@/types/firestore";
 
@@ -101,14 +101,29 @@ export function ConfirmSheet({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) onCancel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, busy, onCancel]);
+
   if (!open) return null;
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
+      onClick={() => {
+        if (!busy) onCancel();
+      }}
     >
-      <div className="w-full max-w-md rounded-[28px] bg-[#121214] border border-white/[0.12] p-5 shadow-2xl shadow-black/90 space-y-4">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-[28px] bg-[#121214] border border-white/[0.12] p-5 shadow-2xl shadow-black/90 space-y-4"
+      >
         <div className="space-y-1.5">
           <h2 className="text-lg font-bold text-white">{title}</h2>
           {description && (
@@ -152,14 +167,14 @@ export function ToastPill({
 }) {
   if (!message) return null;
   return (
-    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
-      <div className="inline-flex items-center gap-2 rounded-full bg-[#242426] border border-white/[0.12] px-4 py-2.5 text-sm text-white shadow-xl">
+    <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 w-full flex justify-center">
+      <div className="inline-flex items-center gap-2 rounded-full bg-[#242426] border border-white/[0.12] px-4 py-2.5 text-sm text-white shadow-xl max-w-[calc(100vw-32px)]">
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
             type === "error" ? "bg-[#EF4444]" : "bg-[#5CD669]"
           }`}
         />
-        <span className="whitespace-nowrap">{message}</span>
+        <span className="text-center leading-snug">{message}</span>
       </div>
     </div>
   );
@@ -189,20 +204,20 @@ export function FloatingBottomNav({
       aria-label="Navigasi utama"
       className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-32px)] max-w-md flex items-center gap-2.5"
     >
-      <div className="flex-1 flex items-center justify-around p-1.5 rounded-full bg-[#18181A]/90 backdrop-blur-xl border border-white/[0.12] shadow-2xl shadow-black/80">
+      <div className="flex-1 min-w-0 flex items-center justify-around p-1.5 rounded-full bg-[#18181A]/90 backdrop-blur-xl border border-white/[0.12] shadow-2xl shadow-black/80">
         {items.map((item) => (
           <button
             key={item.key}
             type="button"
             onClick={item.onClick}
-            className={`flex flex-col items-center gap-0.5 rounded-full px-4 py-1.5 transition cursor-pointer ${
+            className={`flex flex-col items-center gap-0.5 rounded-full px-2.5 sm:px-4 py-1.5 min-w-0 transition cursor-pointer ${
               item.active
                 ? "bg-white/[0.12] text-[#5CD669]"
                 : "text-white/80 hover:text-white"
             }`}
           >
             {item.icon}
-            <span className="text-[11px] font-medium leading-tight">
+            <span className="text-[11px] font-medium leading-tight truncate">
               {item.label}
             </span>
           </button>

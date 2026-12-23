@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Clock, Edit3 } from "lucide-react";
 import {
@@ -51,6 +51,18 @@ export function MatchesTab({
   const [editGames, setEditGames] = useState<GameScore[]>([]);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!selectedMatch || confirmCancel) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape" && !busy) {
+        setSelectedMatch(null);
+        setEditMode(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedMatch, confirmCancel, busy]);
 
   const visibleMatches = useMemo(() => {
     let list = matches;
@@ -499,8 +511,17 @@ export function MatchesTab({
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
+          onClick={() => {
+            if (!busy) {
+              setSelectedMatch(null);
+              setEditMode(false);
+            }
+          }}
         >
-          <div className="w-full max-w-md rounded-[28px] bg-[#121214] border border-white/[0.12] p-5 space-y-4">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-[28px] bg-[#121214] border border-white/[0.12] p-5 space-y-4"
+          >
             <div className="space-y-1">
               <h3 className="text-lg font-bold text-white">
                 {editMode ? "Edit Hasil Pertandingan" : "Ringkasan Pertandingan"}
