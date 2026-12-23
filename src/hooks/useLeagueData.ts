@@ -23,16 +23,18 @@ export function useLeagueData(leagueId: string) {
   const [standings, setStandings] = useState<Standing[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attemptedLeagueId, setAttemptedLeagueId] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  // Attempt guest session restore if not signed in yet
+  // Attempt guest session restore once per leagueId if not signed in yet
   useEffect(() => {
     if (authLoading || !configured) return;
-    if (!user && !restoring) {
+    if (!user && !restoring && attemptedLeagueId !== leagueId) {
+      setAttemptedLeagueId(leagueId);
       setRestoring(true);
       restoreGuestSession(leagueId).finally(() => setRestoring(false));
     }
-  }, [authLoading, configured, user, restoring, leagueId, restoreGuestSession]);
+  }, [authLoading, configured, user, restoring, attemptedLeagueId, leagueId, restoreGuestSession]);
 
   useEffect(() => {
     if (authLoading || restoring) return;
@@ -105,6 +107,9 @@ export function useLeagueData(leagueId: string) {
             };
           })
         );
+      },
+      () => {
+        setError("Gagal memuat daftar peserta.");
       }
     );
 
@@ -143,6 +148,9 @@ export function useLeagueData(leagueId: string) {
             };
           })
         );
+      },
+      () => {
+        setError("Gagal memuat jadwal pertandingan.");
       }
     );
 
@@ -169,6 +177,9 @@ export function useLeagueData(leagueId: string) {
             };
           })
         );
+      },
+      () => {
+        // Non-fatal: UI computes standings from matches
       }
     );
 

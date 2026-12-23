@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { Timestamp } from "firebase-admin/firestore";
-import { getAdminDb } from "@/lib/firebase/admin";
-import { apiError, verifyLeagueHost } from "@/lib/auth/server";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+import {
+  apiError,
+  MAX_PASSWORD_BYTES,
+  MIN_PASSWORD_LENGTH,
+  verifyLeagueHost,
+} from "@/lib/auth/server";
 import { validateMatchSettings } from "@/lib/engine/scoring";
 import type { LeagueStatus, MatchSettings, TournamentFormat } from "@/types/firestore";
 
@@ -88,15 +93,54 @@ export async function PATCH(
     const leagueRef = db.collection("leagues").doc(leagueId);
     const batch = db.batch();
 
+    let shouldRevokeGuests = body.inviteActive === false;
+
     if (body.password !== undefined) {
-      const trimmed = body.password?.trim() ?? "";
-      const passwordHash = trimmed ? await bcrypt.hash(trimmed, 10) : null;
-      updates["invite.hasPassword"] = Boolean(passwordHash);
-      batch.set(
-        leagueRef.collection("private").doc("security"),
-        { passwordHash, updatedAt: Timestamp.now() },
-        { merge: true }
+      if (body.password === null) {
+        updates["invite.hasPassword"] = false;
+        batch.set(
+          leagueRef.collection("private").doc("security"),
+          { passwordHash: null, updatedAt: Timestamp.now() },
+          { merge: true }
+        );
+      } else if (typeof body.password === "string") {
+        const trimmed = body.password.trim();
+        if (trimmed.length < MIN_PASSWORD_LENGTH) {
+          return apiError(`Password undangan minimal ${MIN_PASSWORD_LENGTH} karakter.`, 400);
+        }
+        if (Buffer.byteLength(trimmed, "utf8") > MAX_PASSWORD_BYTES) {
+          return apiError("Password undangan terlalu panjang.", 400);
+        }
+        const passwordHash = await bcrypt.hash(trimmed, 10);
+        updates["invite.hasPassword"] = true;
+        shouldRevokeGuests = true;
+        batch.set(
+          leagueRef.collection("private").doc("security"),
+          { passwordHash, updatedAt: Timestamp.now() },
+          { merge: true }
+        );
+      } else {
+        return apiError("Format password tidak valid.", 400);
+      }
+    }
+
+    if (shouldRevokeGuests) {
+      const sessionsSnap = await db
+        .collection("guestSessions")
+        .where("leagueId", "==", leagueId)
+        .where("isRevoked", "==", false)
+        .get();
+      for (const s of sessionsSnap.docs) {
+        batch.update(s.ref, { isRevoked: true });
+      }
+      batch.update(leagueRef, updates);
+      await batch.commit();
+      await Promise.allSettled(
+        sessionsSnap.docs.map((s) =>
+          getAdminAuth().revokeRefreshTokens(`guest_${s.id.slice(0, 24)}`)
+        )
       );
+      return NextResponse.json({ ok: true });
     }
 
     batch.update(leagueRef, updates);

@@ -68,8 +68,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setGuestLeagueId(null);
         }
       } catch {
-        setUser(nextUser);
-        setRole("host");
+        setUser(null);
+        setRole(null);
         setGuestLeagueId(null);
       } finally {
         setLoading(false);

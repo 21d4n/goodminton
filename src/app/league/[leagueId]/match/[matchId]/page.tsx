@@ -184,7 +184,14 @@ export default function LiveScoreboardPage() {
   const isTimeLimit =
     league.tournamentFormat === "round_robin" &&
     settings.roundRobinMode === "time_limit";
-  const isClosed = match.status === "completed" || match.status === "cancelled";
+  const isTbd =
+    match.sideA.participantIds.length === 0 ||
+    match.sideB.participantIds.length === 0;
+  const isClosed =
+    match.status === "completed" ||
+    match.status === "cancelled" ||
+    league.status === "completed" ||
+    isTbd;
 
   // Compute remaining seconds locally from timestamp
   const totalLimitSec = settings.timeLimitSeconds ?? 0;
@@ -316,7 +323,13 @@ export default function LiveScoreboardPage() {
           <div className="flex justify-center">
             {isClosed ? (
               <span className="rounded-full bg-zinc-800 text-zinc-300 px-3.5 py-1 text-xs font-semibold">
-                Pertandingan Selesai
+                {match.status === "cancelled"
+                  ? "Pertandingan Dibatalkan"
+                  : isTbd
+                    ? "Menunggu Peserta"
+                    : league.status === "completed" && match.status !== "completed"
+                      ? "Liga Telah Berakhir"
+                      : "Pertandingan Selesai"}
               </span>
             ) : deuceActive ? (
               <span className="rounded-full bg-[#F59E0B]/15 text-[#F59E0B] border border-[#F59E0B]/30 px-3.5 py-1 text-xs font-semibold">

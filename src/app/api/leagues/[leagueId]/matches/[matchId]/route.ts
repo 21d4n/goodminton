@@ -61,13 +61,41 @@ export async function PATCH(
       const settings = league.matchSettings as MatchSettings;
       const allDocs = matchesSnap.docs.map(docToMatch);
 
-      // Guard Knockout: disallow edit/cancel if downstream match already completed
+      // Only completed matches can be edited or reverted
+      if (match.status !== "completed") {
+        throw new Error("NOT_COMPLETED");
+      }
+
+      // Guard Knockout: disallow edit/cancel if downstream Final or 3rd-place match already started/completed
+      let nextMatch: ReturnType<typeof docToMatch> | undefined;
+      let thirdPlaceMatch: ReturnType<typeof docToMatch> | undefined;
       if (tournamentFormat === "knockout" && match.knockoutMeta?.nextMatchId) {
-        const nextMatch = allDocs.find(
+        nextMatch = allDocs.find(
           (m) => m.id === match.knockoutMeta!.nextMatchId
         );
-        if (nextMatch && nextMatch.status === "completed") {
-          throw new Error("DOWNSTREAM_COMPLETED");
+        if (
+          nextMatch &&
+          (nextMatch.status === "completed" || nextMatch.status === "live")
+        ) {
+          throw new Error("DOWNSTREAM_ACTIVE");
+        }
+
+        const isSemifinal =
+          nextMatch &&
+          nextMatch.knockoutMeta &&
+          nextMatch.knockoutMeta.nextMatchId === null &&
+          !nextMatch.knockoutMeta.isThirdPlaceMatch;
+        if (isSemifinal) {
+          thirdPlaceMatch = allDocs.find(
+            (m) => m.knockoutMeta?.isThirdPlaceMatch
+          );
+          if (
+            thirdPlaceMatch &&
+            (thirdPlaceMatch.status === "completed" ||
+              thirdPlaceMatch.status === "live")
+          ) {
+            throw new Error("DOWNSTREAM_ACTIVE");
+          }
         }
       }
 
@@ -119,6 +147,12 @@ export async function PATCH(
               updatedAt: now,
             }
           );
+          if (thirdPlaceMatch) {
+            tx.update(leagueRef.collection("matches").doc(thirdPlaceMatch.id), {
+              [match.knockoutMeta.nextMatchSlot]: tbd,
+              updatedAt: now,
+            });
+          }
         }
         return;
       }
@@ -128,11 +162,36 @@ export async function PATCH(
         throw new Error("INVALID_GAMES");
       }
 
-      const sanitizedGames: GameScore[] = body.games.map((g, idx) => ({
-        gameNumber: idx + 1,
-        sideA: Math.max(0, Math.floor(Number(g.sideA) || 0)),
-        sideB: Math.max(0, Math.floor(Number(g.sideB) || 0)),
-      }));
+      const isSingle =
+        settings.gameFormat === "single_game" ||
+        (tournamentFormat === "round_robin" &&
+          settings.roundRobinMode === "time_limit");
+      if (isSingle && body.games.length !== 1) {
+        throw new Error("INVALID_GAMES");
+      }
+      if (!isSingle && (body.games.length < 2 || body.games.length > 3)) {
+        throw new Error("INVALID_GAMES");
+      }
+
+      const sanitizedGames: GameScore[] = body.games.map((g, idx) => {
+        const rawA = Number(g.sideA);
+        const rawB = Number(g.sideB);
+        if (
+          !Number.isFinite(rawA) ||
+          !Number.isFinite(rawB) ||
+          rawA < 0 ||
+          rawB < 0 ||
+          rawA > 99 ||
+          rawB > 99
+        ) {
+          throw new Error("INVALID_GAMES");
+        }
+        return {
+          gameNumber: idx + 1,
+          sideA: Math.floor(rawA),
+          sideB: Math.floor(rawB),
+        };
+      });
 
       const winner = evaluateMatchOutcome(sanitizedGames, settings, tournamentFormat);
       if (!winner) throw new Error("SCORE_INCOMPLETE");
@@ -177,6 +236,7 @@ export async function PATCH(
         match.knockoutMeta.nextMatchSlot
       ) {
         const winningSide = winner === "sideA" ? match.sideA : match.sideB;
+        const losingSide = winner === "sideA" ? match.sideB : match.sideA;
         tx.update(
           leagueRef.collection("matches").doc(match.knockoutMeta.nextMatchId),
           {
@@ -184,6 +244,12 @@ export async function PATCH(
             updatedAt: now,
           }
         );
+        if (thirdPlaceMatch) {
+          tx.update(leagueRef.collection("matches").doc(thirdPlaceMatch.id), {
+            [match.knockoutMeta.nextMatchSlot]: losingSide,
+            updatedAt: now,
+          });
+        }
       }
     });
 
@@ -191,9 +257,12 @@ export async function PATCH(
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
-    if (code === "DOWNSTREAM_COMPLETED") {
+    if (code === "NOT_COMPLETED") {
+      return apiError("Hanya pertandingan yang sudah selesai yang dapat diubah.", 409);
+    }
+    if (code === "DOWNSTREAM_ACTIVE") {
       return apiError(
-        "Tidak dapat mengubah hasil karena pertandingan babak berikutnya sudah selesai.",
+        "Tidak dapat mengubah hasil karena pertandingan babak berikutnya sudah dimulai atau selesai.",
         409
       );
     }

@@ -43,6 +43,7 @@ export async function POST(
       const league = leagueSnap.data()!;
       const match = docToMatch(matchSnap);
 
+      if (league.status === "completed") throw new Error("LEAGUE_COMPLETED");
       // Anti-duplicate guard
       if (match.status === "completed") throw new Error("ALREADY_COMPLETED");
       if (match.status === "cancelled") throw new Error("MATCH_CANCELLED");
@@ -162,6 +163,7 @@ export async function POST(
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     if (code === "NOT_FOUND") return apiError("Pertandingan tidak ditemukan.", 404);
+    if (code === "LEAGUE_COMPLETED") return apiError("Liga sudah berakhir.", 409);
     if (code === "ALREADY_COMPLETED") {
       return apiError("Hasil pertandingan sudah dikirim sebelumnya.", 409);
     }

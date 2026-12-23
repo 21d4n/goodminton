@@ -5,6 +5,8 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import {
   apiError,
   generateInviteCode,
+  MAX_PASSWORD_BYTES,
+  MIN_PASSWORD_LENGTH,
   verifyHostRequest,
 } from "@/lib/auth/server";
 import { validateMatchSettings } from "@/lib/engine/scoring";
@@ -84,7 +86,15 @@ export async function POST(request: NextRequest) {
     return apiError(err instanceof Error ? err.message : "Pengaturan skor tidak valid.", 400);
   }
 
-  const rawPassword = body.password?.trim() || "";
+  const rawPassword = typeof body.password === "string" ? body.password.trim() : "";
+  if (rawPassword) {
+    if (rawPassword.length < MIN_PASSWORD_LENGTH) {
+      return apiError(`Password undangan minimal ${MIN_PASSWORD_LENGTH} karakter.`, 400);
+    }
+    if (Buffer.byteLength(rawPassword, "utf8") > MAX_PASSWORD_BYTES) {
+      return apiError("Password undangan terlalu panjang.", 400);
+    }
+  }
   const passwordHash = rawPassword ? await bcrypt.hash(rawPassword, 10) : null;
 
   try {
