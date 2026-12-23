@@ -12,7 +12,7 @@ import type { GameScore, MatchSettings } from "@/types/firestore";
 interface ScorePayload {
   action?: "increment" | "next_game";
   side?: "sideA" | "sideB";
-  delta?: 1 | -1;
+  delta?: number;
 }
 
 export async function POST(
@@ -108,8 +108,14 @@ export async function POST(
   }
 
   const side = body.side;
-  const delta = body.delta;
-  if ((side !== "sideA" && side !== "sideB") || (delta !== 1 && delta !== -1)) {
+  const rawDelta = body.delta;
+  const delta = typeof rawDelta === "number" ? Math.trunc(rawDelta) : 0;
+  if (
+    (side !== "sideA" && side !== "sideB") ||
+    !Number.isFinite(rawDelta) ||
+    delta === 0 ||
+    Math.abs(delta) > 30
+  ) {
     return apiError("Parameter side atau delta tidak valid.", 400);
   }
 
@@ -134,36 +140,54 @@ export async function POST(
         data.sideB.participantIds.length > 0;
       if (!hasParticipants) throw new Error("PARTICIPANTS_TBD");
 
-      if (delta === 1) {
+      const curA = (data.liveScore?.sideA as number) ?? 0;
+      const curB = (data.liveScore?.sideB as number) ?? 0;
+      const currentVal = side === "sideA" ? curA : curB;
+
+      if (delta > 0) {
         const settings = league.matchSettings as MatchSettings;
-        const curA = (data.liveScore?.sideA as number) ?? 0;
-        const curB = (data.liveScore?.sideB as number) ?? 0;
         const isTimeLimit =
           league.tournamentFormat === "round_robin" &&
           settings.roundRobinMode === "time_limit";
 
-        if (!isTimeLimit && evaluateGameWinner(curA, curB, settings) !== null) {
-          throw new Error("GAME_ALREADY_WON");
-        }
-        const currentVal = side === "sideA" ? curA : curB;
-        if (currentVal >= 99) {
-          throw new Error("SCORE_LIMIT_REACHED");
+        let actualDelta = 0;
+        if (isTimeLimit) {
+          actualDelta = Math.min(delta, 99 - currentVal);
+          if (actualDelta <= 0) throw new Error("SCORE_LIMIT_REACHED");
+        } else {
+          if (evaluateGameWinner(curA, curB, settings) !== null) {
+            throw new Error("GAME_ALREADY_WON");
+          }
+          let simA = curA;
+          let simB = curB;
+          for (let i = 0; i < delta; i++) {
+            if (evaluateGameWinner(simA, simB, settings) !== null) break;
+            if (side === "sideA") {
+              if (simA >= 99) break;
+              simA += 1;
+            } else {
+              if (simB >= 99) break;
+              simB += 1;
+            }
+            actualDelta += 1;
+          }
+          if (actualDelta <= 0) throw new Error("SCORE_LIMIT_REACHED");
         }
 
         tx.update(matchRef, {
-          [`liveScore.${side}`]: FieldValue.increment(1),
+          [`liveScore.${side}`]: FieldValue.increment(actualDelta),
           status: "live",
           updatedAt: Timestamp.now(),
         });
         return;
       }
 
-      // delta === -1: guard floor at 0 atomically inside transaction
-      const currentVal = (data.liveScore?.[side] as number) ?? 0;
-      if (currentVal <= 0) return;
+      // delta < 0: guard floor at 0 atomically inside transaction
+      const actualDelta = -Math.min(Math.abs(delta), currentVal);
+      if (actualDelta === 0) return;
 
       tx.update(matchRef, {
-        [`liveScore.${side}`]: FieldValue.increment(-1),
+        [`liveScore.${side}`]: FieldValue.increment(actualDelta),
         updatedAt: Timestamp.now(),
       });
     });

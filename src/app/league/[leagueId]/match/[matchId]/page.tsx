@@ -45,15 +45,26 @@ export default function LiveScoreboardPage() {
     type: "success" | "error";
   } | null>(null);
 
-  // Flash visual feedback + optimistic delta reconciliation for instant 0ms score taps
-  const prevScores = useRef<{ sideA: number; sideB: number } | null>(null);
+  // Debounced per-side batch queue + optimistic display score (zero jitter on rapid taps)
+  const prevServerScores = useRef<{ sideA: number; sideB: number } | null>(null);
   const prevGameRef = useRef<number | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashATimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashBTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushTimersRef = useRef<{
+    sideA: ReturnType<typeof setTimeout> | null;
+    sideB: ReturnType<typeof setTimeout> | null;
+  }>({ sideA: null, sideB: null });
+  const queuedDeltaRef = useRef({ sideA: 0, sideB: 0 });
+  const inFlightRef = useRef({ sideA: false, sideB: false });
+  const localScoreRef = useRef<{ sideA: number; sideB: number } | null>(null);
+
   const [flashA, setFlashA] = useState(false);
   const [flashB, setFlashB] = useState(false);
-  const [pendingDelta, setPendingDelta] = useState({ sideA: 0, sideB: 0 });
+  const [localScore, setLocalScore] = useState<{
+    sideA: number;
+    sideB: number;
+  } | null>(null);
 
   const showToast = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -65,52 +76,69 @@ export default function LiveScoreboardPage() {
   );
 
   useEffect(() => {
+    const flushTimers = flushTimersRef.current;
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       if (flashATimerRef.current) clearTimeout(flashATimerRef.current);
       if (flashBTimerRef.current) clearTimeout(flashBTimerRef.current);
+      if (flushTimers.sideA) clearTimeout(flushTimers.sideA);
+      if (flushTimers.sideB) clearTimeout(flushTimers.sideB);
     };
   }, []);
 
+  // Sync Firestore snapshot into localScore only for sides that are idle (no pending taps)
   useEffect(() => {
     if (!match) return;
-    if (prevGameRef.current !== null && prevGameRef.current !== match.currentGame) {
-      setPendingDelta({ sideA: 0, sideB: 0 });
-    }
+
+    const gameChanged =
+      prevGameRef.current !== null && prevGameRef.current !== match.currentGame;
     prevGameRef.current = match.currentGame;
 
-    const prev = prevScores.current;
+    if (gameChanged) {
+      queuedDeltaRef.current = { sideA: 0, sideB: 0 };
+      inFlightRef.current = { sideA: false, sideB: false };
+      if (flushTimersRef.current.sideA) clearTimeout(flushTimersRef.current.sideA);
+      if (flushTimersRef.current.sideB) clearTimeout(flushTimersRef.current.sideB);
+      flushTimersRef.current = { sideA: null, sideB: null };
+      const reset = { ...match.liveScore };
+      localScoreRef.current = reset;
+      setLocalScore(reset);
+      prevServerScores.current = { ...match.liveScore };
+      return;
+    }
+
+    const prev = prevServerScores.current;
+    const isIdleA =
+      !inFlightRef.current.sideA &&
+      queuedDeltaRef.current.sideA === 0 &&
+      flushTimersRef.current.sideA === null;
+    const isIdleB =
+      !inFlightRef.current.sideB &&
+      queuedDeltaRef.current.sideB === 0 &&
+      flushTimersRef.current.sideB === null;
+
     if (prev) {
-      const diffA = match.liveScore.sideA - prev.sideA;
-      const diffB = match.liveScore.sideB - prev.sideB;
-
-      if (diffA !== 0 || diffB !== 0) {
-        setPendingDelta((cur) => ({
-          sideA:
-            diffA !== 0 && Math.sign(cur.sideA) === Math.sign(diffA)
-              ? Math.sign(cur.sideA) *
-                Math.max(0, Math.abs(cur.sideA) - Math.abs(diffA))
-              : cur.sideA,
-          sideB:
-            diffB !== 0 && Math.sign(cur.sideB) === Math.sign(diffB)
-              ? Math.sign(cur.sideB) *
-                Math.max(0, Math.abs(cur.sideB) - Math.abs(diffB))
-              : cur.sideB,
-        }));
-      }
-
-      if (diffA !== 0) {
+      // Flash ONLY when a remote device updated the score while this side is idle
+      if (isIdleA && prev.sideA !== match.liveScore.sideA) {
         if (flashATimerRef.current) clearTimeout(flashATimerRef.current);
         setFlashA(true);
-        flashATimerRef.current = setTimeout(() => setFlashA(false), 400);
+        flashATimerRef.current = setTimeout(() => setFlashA(false), 350);
       }
-      if (diffB !== 0) {
+      if (isIdleB && prev.sideB !== match.liveScore.sideB) {
         if (flashBTimerRef.current) clearTimeout(flashBTimerRef.current);
         setFlashB(true);
-        flashBTimerRef.current = setTimeout(() => setFlashB(false), 400);
+        flashBTimerRef.current = setTimeout(() => setFlashB(false), 350);
       }
     }
-    prevScores.current = { ...match.liveScore };
+
+    const cur = localScoreRef.current ?? { ...match.liveScore };
+    const nextLocal = {
+      sideA: isIdleA ? match.liveScore.sideA : cur.sideA,
+      sideB: isIdleB ? match.liveScore.sideB : cur.sideB,
+    };
+    localScoreRef.current = nextLocal;
+    setLocalScore(nextLocal);
+    prevServerScores.current = { ...match.liveScore };
   }, [match]);
 
   // Local 500ms tick for smooth timer display without writing to Firestore
@@ -120,36 +148,92 @@ export default function LiveScoreboardPage() {
     return () => clearInterval(id);
   }, [match?.timer]);
 
-  async function handleScore(side: "sideA" | "sideB", delta: 1 | -1) {
+  const flushSide = useCallback(
+    async (side: "sideA" | "sideB") => {
+      flushTimersRef.current[side] = null;
+      if (inFlightRef.current[side]) return;
+
+      const delta = queuedDeltaRef.current[side];
+      if (delta === 0) return;
+
+      queuedDeltaRef.current[side] = 0;
+      inFlightRef.current[side] = true;
+      try {
+        await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
+          method: "POST",
+          body: JSON.stringify({ side, delta }),
+        });
+      } catch (err) {
+        // Resync from latest server snapshot on failure
+        if (prevServerScores.current) {
+          const synced = {
+            sideA:
+              side === "sideA"
+                ? prevServerScores.current.sideA
+                : (localScoreRef.current?.sideA ?? prevServerScores.current.sideA),
+            sideB:
+              side === "sideB"
+                ? prevServerScores.current.sideB
+                : (localScoreRef.current?.sideB ?? prevServerScores.current.sideB),
+          };
+          localScoreRef.current = synced;
+          setLocalScore(synced);
+        }
+        showToast(
+          err instanceof Error ? err.message : "Gagal memperbarui skor.",
+          "error"
+        );
+      } finally {
+        inFlightRef.current[side] = false;
+        // If user tapped again while this request was in flight, flush the remainder now
+        if (queuedDeltaRef.current[side] !== 0) {
+          flushSide(side);
+        }
+      }
+    },
+    [leagueId, matchId, showToast]
+  );
+
+  function handleScore(side: "sideA" | "sideB", delta: 1 | -1) {
     if (!match || match.status === "completed" || match.status === "cancelled") {
       return;
     }
-    // Instant optimistic update on screen
-    setPendingDelta((cur) => ({
-      ...cur,
-      [side]: cur[side] + delta,
-    }));
-    try {
-      await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
-        method: "POST",
-        body: JSON.stringify({ side, delta }),
-      });
-    } catch (err) {
-      // Rollback optimistic delta on error
-      setPendingDelta((cur) => ({
-        ...cur,
-        [side]: cur[side] - delta,
-      }));
-      showToast(
-        err instanceof Error ? err.message : "Gagal memperbarui skor.",
-        "error"
-      );
+
+    const base = localScoreRef.current ?? { ...match.liveScore };
+    const nextVal = Math.max(0, Math.min(99, base[side] + delta));
+    const applied = nextVal - base[side];
+    if (applied === 0) return;
+
+    const updated = { ...base, [side]: nextVal };
+    localScoreRef.current = updated;
+    setLocalScore(updated);
+
+    queuedDeltaRef.current[side] += applied;
+
+    if (flushTimersRef.current[side]) {
+      clearTimeout(flushTimersRef.current[side]!);
     }
+    flushTimersRef.current[side] = setTimeout(() => {
+      flushSide(side);
+    }, 180);
   }
+
+  const flushAllPending = useCallback(async () => {
+    if (flushTimersRef.current.sideA) {
+      clearTimeout(flushTimersRef.current.sideA);
+      flushTimersRef.current.sideA = null;
+    }
+    if (flushTimersRef.current.sideB) {
+      clearTimeout(flushTimersRef.current.sideB);
+      flushTimersRef.current.sideB = null;
+    }
+    await Promise.all([flushSide("sideA"), flushSide("sideB")]);
+  }, [flushSide]);
 
   async function handleNextGame() {
     setBusy(true);
     try {
+      await flushAllPending();
       await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/score`, {
         method: "POST",
         body: JSON.stringify({ action: "next_game" }),
@@ -184,6 +268,7 @@ export default function LiveScoreboardPage() {
   async function handleSubmitMatch(earlyFinish: boolean) {
     setBusy(true);
     try {
+      await flushAllPending();
       await apiFetch(`/api/leagues/${leagueId}/matches/${matchId}/submit`, {
         method: "POST",
         body: JSON.stringify({ earlyFinish }),
@@ -258,14 +343,8 @@ export default function LiveScoreboardPage() {
   const remainingSec = Math.max(0, totalLimitSec - elapsedSec);
   const isTimeUp = isTimeLimit && !isClosed && totalLimitSec > 0 && remainingSec === 0;
 
-  const displayScoreA = Math.max(
-    0,
-    Math.min(99, match.liveScore.sideA + pendingDelta.sideA)
-  );
-  const displayScoreB = Math.max(
-    0,
-    Math.min(99, match.liveScore.sideB + pendingDelta.sideB)
-  );
+  const displayScoreA = localScore ? localScore.sideA : match.liveScore.sideA;
+  const displayScoreB = localScore ? localScore.sideB : match.liveScore.sideB;
 
   const gameWinner = evaluateGameWinner(displayScoreA, displayScoreB, settings);
   const deuceActive = !isTimeLimit && isDeuce(displayScoreA, displayScoreB, settings);
